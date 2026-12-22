@@ -122,8 +122,10 @@ class SelectedTransactionsAppBar extends StatelessWidget {
                           color: Theme.of(context).colorScheme.secondary,
                         ),
                         onPressed: () {
-                          globalSelectedID.value[pageID] = [];
-                          globalSelectedID.notifyListeners();
+                          globalSelectedID.value = {
+                            ...globalSelectedID.value,
+                            pageID: [],
+                          };
                         },
                       ),
                       Expanded(
@@ -302,8 +304,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
         );
       }
     }
-    globalSelectedID.value[pageID] = [];
-    globalSelectedID.notifyListeners();
+    globalSelectedID.value = {
+      ...globalSelectedID.value,
+      pageID: [],
+    };
   }
 
   @override
@@ -348,8 +352,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                           routesToPopAfterDelete: RoutesToPopAfterDelete.None,
                         );
                         if (result == DeletePopupAction.Delete) {
-                          globalSelectedID.value[pageID] = [];
-                          globalSelectedID.notifyListeners();
+                          globalSelectedID.value = {
+                            ...globalSelectedID.value,
+                            pageID: [],
+                          };
                         }
                       },
                     ),
@@ -380,8 +386,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                       "transactions".tr().toLowerCase(),
                             ),
                           );
-                          globalSelectedID.value[pageID] = [];
-                          globalSelectedID.notifyListeners();
+                          globalSelectedID.value = {
+                            ...globalSelectedID.value,
+                            pageID: [],
+                          };
                         },
                       ),
                     if (globalTransactionsListedOnPageID[pageID] != null)
@@ -410,9 +418,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                               ),
                             );
                           }
-                          globalSelectedID.value[pageID] =
-                              globalTransactionsListedOnPageID[pageID] ?? [];
-                          globalSelectedID.notifyListeners();
+                          globalSelectedID.value = {
+                          ...globalSelectedID.value,
+                          pageID: globalTransactionsListedOnPageID[pageID] ?? [],
+                        };
                         },
                       ),
                     if (enableDuplicate)
@@ -473,8 +482,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                           : "transactions".tr().toLowerCase()),
                                 ),
                               );
-                              globalSelectedID.value[pageID] = [];
-                              globalSelectedID.notifyListeners();
+                              globalSelectedID.value = {
+                                ...globalSelectedID.value,
+                                pageID: [],
+                              };
                             },
                           ),
                           EditSelectedTransactionsContainer(
@@ -556,8 +567,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                 ),
                               );
 
-                              globalSelectedID.value[pageID] = [];
-                              globalSelectedID.notifyListeners();
+                              globalSelectedID.value = {
+                                ...globalSelectedID.value,
+                                pageID: [],
+                              };
                             },
                           ),
                           EditSelectedTransactionsContainer(
@@ -607,8 +620,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                           : "transactions".tr().toLowerCase()),
                                 ),
                               );
-                              globalSelectedID.value[pageID] = [];
-                              globalSelectedID.notifyListeners();
+                              globalSelectedID.value = {
+                                ...globalSelectedID.value,
+                                pageID: [],
+                              };
                             },
                           ),
                           if (enableWalletSelection)
@@ -651,8 +666,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                                 .toLowerCase()),
                                   ),
                                 );
-                                globalSelectedID.value[pageID] = [];
-                                globalSelectedID.notifyListeners();
+                                globalSelectedID.value = {
+                                  ...globalSelectedID.value,
+                                  pageID: [],
+                                };
                               },
                             ),
                           if (enableAddableBudgetSelection)
@@ -707,8 +724,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                   ),
                                 );
 
-                                globalSelectedID.value[pageID] = [];
-                                globalSelectedID.notifyListeners();
+                                globalSelectedID.value = {
+                                  ...globalSelectedID.value,
+                                  pageID: [],
+                                };
                               },
                             ),
                           if (enableObjectiveSelection)
@@ -759,8 +778,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                   ),
                                 );
 
-                                globalSelectedID.value[pageID] = [];
-                                globalSelectedID.notifyListeners();
+                                globalSelectedID.value = {
+                                  ...globalSelectedID.value,
+                                  pageID: [],
+                                };
                               },
                             ),
                           if (enableObjectiveLoansSection)
@@ -809,8 +830,10 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                   ),
                                 );
 
-                                globalSelectedID.value[pageID] = [];
-                                globalSelectedID.notifyListeners();
+                                globalSelectedID.value = {
+                                  ...globalSelectedID.value,
+                                  pageID: [],
+                                };
                               },
                             ),
                         ];

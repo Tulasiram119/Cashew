@@ -219,7 +219,9 @@ class _CheckItemsState<T> extends State<CheckItems<T>> {
     });
   }
 
-  void didUpdateWidget(oldWidget) {
+  @override
+  void didUpdateWidget(CheckItems<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
     if (oldWidget != widget && widget.syncWithInitial) {
       setState(() {
         currentValues = widget.initial ?? [];
