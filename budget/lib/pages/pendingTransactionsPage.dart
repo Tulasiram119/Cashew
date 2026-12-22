@@ -324,7 +324,7 @@ class _PendingTransactionsPageState extends State<PendingTransactionsPage> {
               labelText: 'Paste SMS or notification text',
               minLines: 3,
               maxLines: 6,
-              padding: EdgeInsets.zero,
+              padding: EdgeInsetsDirectional.zero,
             ),
             const SizedBox(height: 12),
             Button(
