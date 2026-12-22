@@ -44,34 +44,74 @@ bool allowDangerousDebugFlags = kDebugMode;
 
 void main() async {
   captureLogs(() async {
-    WidgetsFlutterBinding.ensureInitialized();
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-    await EasyLocalization.ensureInitialized();
-    sharedPreferences = await SharedPreferences.getInstance();
-    database = await constructDb('db');
-    notificationPayload = await initializeNotifications();
-    entireAppLoaded = false;
-    await loadCurrencyJSON();
-    await loadLanguageNamesJSON();
-    await initializeSettings();
-    tz.initializeTimeZones();
-    final String? locationName = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(locationName ?? "America/New_York"));
-    iconObjects.sort((a, b) => (a.mostLikelyCategoryName ?? a.icon)
-        .compareTo((b.mostLikelyCategoryName ?? b.icon)));
-    setHighRefreshRate();
-    runApp(
-      DevicePreview(
-        enabled: enableDevicePreview,
-        builder: (context) => InitializeLocalizations(
-          child: RestartApp(
-            child: InitializeApp(key: appStateKey),
+    try {
+      WidgetsFlutterBinding.ensureInitialized();
+      try {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      } catch (e, st) {
+        debugPrint('Firebase.initializeApp failed: $e\n$st');
+      }
+      await EasyLocalization.ensureInitialized();
+      sharedPreferences = await SharedPreferences.getInstance();
+      database = await constructDb('db');
+      try {
+        notificationPayload = await initializeNotifications();
+      } catch (e, st) {
+        debugPrint('initializeNotifications failed: $e\n$st');
+        notificationPayload = null;
+      }
+      entireAppLoaded = false;
+      await loadCurrencyJSON();
+      await loadLanguageNamesJSON();
+      await initializeSettings();
+      tz.initializeTimeZones();
+      try {
+        String? locationName = await FlutterTimezone.getLocalTimezone();
+        if (locationName == "Asia/Calcutta") {
+          locationName = "Asia/Kolkata";
+        }
+        tz.setLocalLocation(tz.getLocation(locationName ?? "UTC"));
+      } catch (e, st) {
+        debugPrint('Timezone setup failed: $e\n$st');
+        try {
+          tz.setLocalLocation(tz.getLocation("UTC"));
+        } catch (_) {}
+      }
+      iconObjects.sort((a, b) => (a.mostLikelyCategoryName ?? a.icon)
+          .compareTo((b.mostLikelyCategoryName ?? b.icon)));
+      setHighRefreshRate();
+      runApp(
+        DevicePreview(
+          enabled: enableDevicePreview,
+          builder: (context) => InitializeLocalizations(
+            child: RestartApp(
+              child: InitializeApp(key: appStateKey),
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } catch (e, st) {
+      debugPrint('Fatal startup error: $e\n$st');
+      runApp(
+        MaterialApp(
+          home: Scaffold(
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    'Cashew failed to start:\n\n$e\n\n$st',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
   });
 }
 
