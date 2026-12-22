@@ -404,7 +404,7 @@ class MessageTransactionService {
     // Skip removed notifications and Cashew's own notifications
     if (event.hasRemoved == true) return null;
     final String packageName = event.packageName ?? '';
-    if (packageName == 'com.budget.tracker_app') return null;
+    if (packageName == 'com.budget.app') return null;
 
     final String title = event.title?.trim() ?? '';
     final String content = event.content?.trim() ?? '';

@@ -47,30 +47,30 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyBGiaRl72d4k3Ki0dh8ra-gU4v2z04CgIw',
-    appId: '1:267621253497:web:12558fe9abebf7fa842fa8',
-    messagingSenderId: '267621253497',
-    projectId: 'budget-app-flutter',
-    authDomain: 'budget-app-flutter.firebaseapp.com',
-    storageBucket: 'budget-app-flutter.appspot.com',
+    apiKey: 'AIzaSyDnk2IFWIT8pGFgjkRq785CZT6vfVxTTgA',
+    appId: '1:888459751100:web:40887d9ee84bf8c9ca2ab9',
+    messagingSenderId: '888459751100',
+    projectId: 'budget-app-flutter-b2b84',
+    authDomain: 'budget-app-flutter-b2b84.firebaseapp.com',
+    storageBucket: 'budget-app-flutter-b2b84.firebasestorage.app',
+    measurementId: 'G-SRNCPZLBD3',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDNVDtwGJUHBZohwB2RDeUco-5hAGfx2bA',
-    appId: '1:267621253497:android:e7a2967eaf8dd072842fa8',
-    messagingSenderId: '267621253497',
-    projectId: 'budget-app-flutter',
-    storageBucket: 'budget-app-flutter.appspot.com',
+    apiKey: 'AIzaSyDY_8VBsWCtb8KUtjgN06bp2S3oSiAdNlk',
+    appId: '1:888459751100:android:915ad9202ac074e1ca2ab9',
+    messagingSenderId: '888459751100',
+    projectId: 'budget-app-flutter-b2b84',
+    storageBucket: 'budget-app-flutter-b2b84.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBts7THLrbIh-xReN70k5AsknAMwBNhrD0',
-    appId: '1:267621253497:ios:17af91fbac7c01b9842fa8',
-    messagingSenderId: '267621253497',
-    projectId: 'budget-app-flutter',
-    storageBucket: 'budget-app-flutter.appspot.com',
-    androidClientId: '267621253497-0h976snjlf34gs8m75bh8nik8gcvr2mk.apps.googleusercontent.com',
-    iosClientId: '267621253497-ih94g1srq37gun4mdmvadgl3ev588vpf.apps.googleusercontent.com',
-    iosBundleId: 'com.budget.tracker-app',
+    apiKey: 'AIzaSyCtlFCCXOmvAJejqJVaPdC0__GKK-Am22k',
+    appId: '1:888459751100:ios:a938446922ff0674ca2ab9',
+    messagingSenderId: '888459751100',
+    projectId: 'budget-app-flutter-b2b84',
+    storageBucket: 'budget-app-flutter-b2b84.firebasestorage.app',
+    iosBundleId: 'com.budget.budget.RunnerTests',
   );
+
 }
