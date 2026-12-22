@@ -16,6 +16,7 @@ import 'package:budget/pages/homePage/homePageUpcomingTransactions.dart';
 import 'package:budget/pages/homePage/homePageAllSpendingSummary.dart';
 import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/settingsPage.dart';
+import 'package:budget/pages/pendingTransactionsPage.dart';
 import 'package:budget/pages/homePage/homePageCreditDebts.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
@@ -329,6 +330,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         : SizedBox(height: 5),
                     // Not full screen
                     if (enableDoubleColumn(context) != true) ...[
+                      const PendingTransactionsBanner(),
                       KeepAliveClientMixin(child: HomePageRatingBox()),
                       for (String sectionKey
                           in appStateSettings["homePageOrder"])
@@ -336,6 +338,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                     ],
                     // Full screen top section
                     if (enableDoubleColumn(context) == true) ...[
+                      const PendingTransactionsBanner(),
                       for (String sectionKey
                           in appStateSettings["homePageOrderFullScreen"])
                         if (homePageSectionsFullScreenCenter

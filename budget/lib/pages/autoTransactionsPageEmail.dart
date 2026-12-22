@@ -6,6 +6,7 @@ import 'package:budget/pages/addEmailTemplate.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/editCategoriesPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/messageTransactionService.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/button.dart';
@@ -40,7 +41,7 @@ Future initNotificationScanning() async {
   notificationListenerSubscription?.cancel();
   if (appStateSettings["notificationScanning"] != true) return;
 
-  bool status = await requestReadNotificationPermission();
+  bool status = await NotificationListenerService.isPermissionGranted();
 
   if (status == true) {
     notificationListenerSubscription =
@@ -57,10 +58,7 @@ Future<bool> requestReadNotificationPermission() async {
 }
 
 onNotification(ServiceNotificationEvent event) async {
-  String messageString = getNotificationMessage(event);
-  recentCapturedNotifications.insert(0, messageString);
-  recentCapturedNotifications.take(50);
-  queueTransactionFromMessage(messageString);
+  await MessageTransactionService.processNotificationEvent(event);
 }
 
 class InitializeNotificationService extends StatefulWidget {
@@ -78,6 +76,7 @@ class _InitializeNotificationServiceState
   void initState() {
     super.initState();
     Future.delayed(Duration.zero, () async {
+      await MessageTransactionService.initialize();
       initNotificationScanning();
     });
   }
