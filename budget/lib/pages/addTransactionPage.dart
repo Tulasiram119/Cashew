@@ -629,9 +629,6 @@ class _AddTransactionPageState extends State<AddTransactionPage>
     bool? createdAnotherFutureTransaction = widget.transaction != null
         ? widget.transaction!.createdAnotherFutureTransaction
         : null;
-    bool paid = widget.transaction != null
-        ? widget.transaction!.paid
-        : selectedType == null;
     bool skipPaid = widget.transaction != null
         ? widget.transaction!.skipPaid
         : selectedType == null;
@@ -640,15 +637,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         widget.transaction != null &&
         widget.transaction!.type != selectedType) {
       createdAnotherFutureTransaction = false;
-
-      if ([TransactionSpecialType.credit, TransactionSpecialType.debt]
-          .contains(selectedType)) {
-        paid = true;
-        skipPaid = false;
-      } else {
-        paid = false;
-        skipPaid = false;
-      }
+      skipPaid = false;
     }
 
     Transaction createdTransaction = Transaction(
