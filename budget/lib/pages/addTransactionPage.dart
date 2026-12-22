@@ -105,6 +105,7 @@ class AddTransactionPage extends StatefulWidget {
     this.selectedNotes,
     this.startInitialAddTransactionSequence = true,
     this.transferBalancePopup = false,
+    this.onTransactionAdded,
     required this.routesToPopAfterDelete,
   }) : super(key: key);
 
@@ -125,6 +126,7 @@ class AddTransactionPage extends StatefulWidget {
   final String? selectedNotes;
   final bool startInitialAddTransactionSequence;
   final bool transferBalancePopup;
+  final VoidCallback? onTransactionAdded;
 
   @override
   _AddTransactionPageState createState() => _AddTransactionPageState();
@@ -597,6 +599,8 @@ class _AddTransactionPageState extends State<AddTransactionPage>
             (appStateSettings["premiumPopupAddTransactionCount"] ?? 0) + 1,
             updateGlobalState: false);
       }
+
+      widget.onTransactionAdded?.call();
 
       return true;
     } catch (e) {

@@ -22,6 +22,8 @@ import 'package:budget/widgets/exportDB.dart';
 import 'package:budget/widgets/importCSV.dart';
 import 'package:budget/widgets/exportCSV.dart';
 import 'package:budget/pages/autoTransactionsPageEmail.dart';
+import 'package:budget/pages/pendingTransactionsPage.dart';
+import 'package:budget/struct/messageTransactionService.dart';
 import 'package:budget/pages/activityPage.dart';
 import 'package:budget/pages/editAssociatedTitlesPage.dart';
 import 'package:budget/pages/editBudgetPage.dart';
@@ -579,10 +581,29 @@ class SettingsPageContent extends StatelessWidget {
               )
             : SizedBox.shrink(),
 
+        getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid
+            ? ValueListenableBuilder<List<PendingMessageTransaction>>(
+                valueListenable:
+                    MessageTransactionService.pendingTransactionsNotifier,
+                builder: (context, pending, _) {
+                  return SettingsContainerOpenPage(
+                    title: pending.isEmpty
+                        ? "Message Transactions"
+                        : "Message Transactions (${pending.length})",
+                    description: "Auto-capture from SMS & notifications",
+                    openPage: const PendingTransactionsPage(),
+                    icon: appStateSettings["outlinedIcons"]
+                        ? Icons.sms_outlined
+                        : Icons.sms_rounded,
+                  );
+                },
+              )
+            : SizedBox.shrink(),
+
         appStateSettings["notificationScanningDebug"] &&
                 getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid
             ? SettingsContainerOpenPage(
-                title: "Notification Transactions",
+                title: "Notification Templates (Legacy)",
                 openPage: AutoTransactionsPageNotifications(),
                 icon: appStateSettings["outlinedIcons"]
                     ? Icons.edit_notifications_outlined

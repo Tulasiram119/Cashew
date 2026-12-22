@@ -258,7 +258,10 @@ Future processMessageToParse(
     BuildContext context, Map<String, String?> params) async {
   String messageString = params["messageToParse"].toString();
   recentCapturedNotifications.insert(0, messageString);
-  recentCapturedNotifications.take(50);
+  if (recentCapturedNotifications.length > 50) {
+    recentCapturedNotifications.removeRange(
+        50, recentCapturedNotifications.length);
+  }
   dynamic result = await queueTransactionFromMessage(
     messageString,
     willPushRoute: true,
