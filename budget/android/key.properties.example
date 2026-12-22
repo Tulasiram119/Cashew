@@ -1,0 +1,8 @@
+# Copy to key.properties (same folder) and fill in. Never commit key.properties or your .jks.
+#
+# storeFile path is relative to this android/ directory, e.g. upload-keystore.jks sitting next to this file.
+
+storePassword=your-keystore-password
+keyPassword=your-key-password
+keyAlias=upload
+storeFile=upload-keystore.jks

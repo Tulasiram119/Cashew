@@ -41,6 +41,7 @@ import 'package:http/http.dart' as http;
 import 'package:shimmer/shimmer.dart';
 import 'package:universal_html/html.dart' as html;
 import 'dart:io';
+import 'package:budget/struct/google_sign_in_config.dart';
 import 'package:budget/struct/randomConstants.dart';
 
 Future<bool> checkConnection() async {
@@ -133,7 +134,13 @@ Future<bool> signInGoogle(
           ? signIn.GoogleSignIn(
               clientId: DefaultFirebaseOptions.currentPlatform.iosClientId,
               scopes: scopes)
-          : signIn.GoogleSignIn.standard(scopes: scopes);
+          : signIn.GoogleSignIn(
+              scopes: scopes,
+              serverClientId:
+                  googleSignInAndroidServerClientId.trim().isEmpty
+                      ? null
+                      : googleSignInAndroidServerClientId.trim(),
+            );
       // googleSignIn?.currentUser?.clearAuthCache();
 
       final signIn.GoogleSignInAccount? account = silentSignIn == true

@@ -593,8 +593,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
 
       // recentlyAddedTransactionID.value =
 
-      if (widget.transaction == null &&
-          appStateSettings["purchaseID"] == null) {
+      if (widget.transaction == null && !isCashewPremiumUser()) {
         updateSettings("premiumPopupAddTransactionCount",
             (appStateSettings["premiumPopupAddTransactionCount"] ?? 0) + 1,
             updateGlobalState: false);

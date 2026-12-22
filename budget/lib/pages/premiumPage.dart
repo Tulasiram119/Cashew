@@ -42,7 +42,13 @@ Map<String, String> productIDs = {
       : 'cashew.pro.lifetime', //Android
 };
 
-// A user has paid is appStateSettings["purchaseID"] is not null
+/// When true, every user has full Pro access without in-app purchase.
+const bool kTreatAllUsersAsPremium = true;
+
+// Pro user: real purchase ([purchaseID] set) or [kTreatAllUsersAsPremium].
+bool isCashewPremiumUser() {
+  return kTreatAllUsersAsPremium || appStateSettings["purchaseID"] != null;
+}
 
 class PremiumPage extends StatelessWidget {
   const PremiumPage({
@@ -242,6 +248,7 @@ class PremiumPage extends StatelessWidget {
     );
     bool enableSubscriptionAboutBanner =
         (getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid &&
+            appStateSettings["purchaseID"] != null &&
             appStateSettings["purchaseID"] != productIDs["lifetime"]);
     return Column(
       children: [
@@ -477,6 +484,9 @@ class TextPill extends StatelessWidget {
 }
 
 openManagePurchase() {
+  if (kTreatAllUsersAsPremium && appStateSettings["purchaseID"] == null) {
+    return;
+  }
   if (appStateSettings["purchaseID"] == productIDs["lifetime"]) {
     return;
   } else if (getPlatform(ignoreEmulation: true) == PlatformOS.isIOS) {
@@ -498,12 +508,14 @@ class ManageSubscription extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String? pid = appStateSettings["purchaseID"];
+    final bool unlockedWithoutStore = kTreatAllUsersAsPremium && pid == null;
     String? currentPlanName;
-    if (appStateSettings["purchaseID"] == productIDs["lifetime"]) {
+    if (pid == productIDs["lifetime"] || unlockedWithoutStore) {
       currentPlanName = "lifetime".tr();
-    } else if (appStateSettings["purchaseID"] == productIDs["monthly"]) {
+    } else if (pid == productIDs["monthly"]) {
       currentPlanName = "monthly".tr().capitalizeFirst;
-    } else if (appStateSettings["purchaseID"] == productIDs["yearly"]) {
+    } else if (pid == productIDs["yearly"]) {
       currentPlanName = "yearly".tr().capitalizeFirst;
     }
     return Tappable(
@@ -521,7 +533,7 @@ class ManageSubscription extends StatelessWidget {
         padding: EdgeInsetsDirectional.symmetric(horizontal: 35, vertical: 15),
         child: Column(
           children: [
-            appStateSettings["purchaseID"] == productIDs["lifetime"]
+            (pid == productIDs["lifetime"] || unlockedWithoutStore)
                 ? TextFont(
                     text: "already-purchased".tr(),
                     fontSize: 16,
@@ -538,7 +550,7 @@ class ManageSubscription extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
             SizedBox(height: 10),
-            appStateSettings["purchaseID"] == productIDs["lifetime"]
+            (pid == productIDs["lifetime"] || unlockedWithoutStore)
                 ? SizedBox.shrink()
                 : Padding(
                     padding: EdgeInsetsDirectional.symmetric(
@@ -627,7 +639,9 @@ Future<Map<String, ProductDetails>> initializeStoreAndPurchases(
     final bool available = await InAppPurchase.instance.isAvailable();
     if (available) {
       //Reset any purchases if we can connect to the store, they will be restored if a purchase was made
-      updateSettings("purchaseID", null, updateGlobalState: false);
+      if (!kTreatAllUsersAsPremium) {
+        updateSettings("purchaseID", null, updateGlobalState: false);
+      }
 
       Stream<List<PurchaseDetails>> purchaseUpdated =
           InAppPurchase.instance.purchaseStream;
@@ -716,7 +730,7 @@ showHelpRestorePopup(BuildContext context) {
 
 bool hidePremiumPopup() {
   return premiumPopupEnabled == false ||
-      appStateSettings["purchaseID"] != null ||
+      isCashewPremiumUser() ||
       appStateSettings["previewDemo"] == true;
 }
 
@@ -862,7 +876,7 @@ class ProductsState extends State<Products> {
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
       duration: Duration(milliseconds: 700),
-      child: appStateSettings["purchaseID"] != null
+      child: isCashewPremiumUser()
           ? ManageSubscription()
           : kIsWeb || hasProducts == false
               ? loading == true
@@ -1404,7 +1418,7 @@ class PremiumBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     if (kIsWeb) return SizedBox.shrink();
     double borderRadius = 15;
-    bool purchased = appStateSettings["purchaseID"] != null;
+    bool purchased = isCashewPremiumUser();
 
     return Container(
       decoration: BoxDecoration(
@@ -1482,7 +1496,11 @@ class PremiumBanner extends StatelessWidget {
                                             child: TextFont(
                                               text: appStateSettings[
                                                           "purchaseID"] ==
-                                                      productIDs["lifetime"]
+                                                      productIDs["lifetime"] ||
+                                                  (kTreatAllUsersAsPremium &&
+                                                      appStateSettings[
+                                                              "purchaseID"] ==
+                                                          null)
                                                   ? "lifetime".tr()
                                                   : "active".tr(),
                                               textColor: Theme.of(context)
@@ -1517,7 +1535,7 @@ class PremiumBanner extends StatelessWidget {
                               ],
                             ),
                           ),
-                          appStateSettings["purchaseID"] != null
+                          isCashewPremiumUser()
                               ? SizedBox.shrink()
                               : Icon(
                                   appStateSettings["outlinedIcons"]
