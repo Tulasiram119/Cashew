@@ -59,7 +59,54 @@ jobs:
             echo "Missing one or more Android signing secrets."
             exit 1
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+          python3 - <<'PY'
+          import base64, os, re, sys
+
+          raw = os.environ.get("ANDROID_KEYSTORE_BASE64", "")
+          # Strip whitespace, CRLF, and accidental surrounding quotes
+          cleaned = "".join(raw.split())
+          if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"'):
+              cleaned = cleaned[1:-1]
+          # Strip optional data URI prefix if pasted
+          if cleaned.startswith("data:") and ";base64," in cleaned:
+              cleaned = cleaned.split(";base64,", 1)[1]
+
+          invalid_chars = sorted(set(re.sub(r"[A-Za-z0-9+/=]", "", cleaned)))
+          if invalid_chars:
+              print(
+                  f"ERROR: ANDROID_KEYSTORE_BASE64 contains {len(invalid_chars)} unexpected non-base64 character type(s). "
+                  "Re-encode the .jks file with `base64 -w 0 upload-keystore.jks` (Linux/Git Bash) "
+                  "or `[Convert]::ToBase64String([IO.File]::ReadAllBytes('upload-keystore.jks'))` (PowerShell)."
+              )
+              sys.exit(1)
+
+          if len(cleaned) % 4 != 0:
+              print(
+                  f"ERROR: ANDROID_KEYSTORE_BASE64 length ({len(cleaned)}) is not a multiple of 4 "
+                  "(the secret was likely truncated or extra characters were pasted). "
+                  "Please re-copy the full base64 string into the ANDROID_KEYSTORE_BASE64 secret."
+              )
+              sys.exit(1)
+
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception as exc:
+              print(f"ERROR: Failed to decode ANDROID_KEYSTORE_BASE64: {type(exc).__name__}")
+              sys.exit(1)
+
+          if len(data) < 64:
+              print(f"ERROR: Decoded keystore is unexpectedly small ({len(data)} bytes).")
+              sys.exit(1)
+
+          with open("android/upload-keystore.jks", "wb") as f:
+              f.write(data)
+          print(f"Decoded keystore ({len(data)} bytes) successfully.")
+          PY
+          keytool -list \
+            -keystore android/upload-keystore.jks \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Verified keystore password and alias."
           {
             echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
             echo "keyPassword=$ANDROID_KEY_PASSWORD"
@@ -69,6 +116,16 @@ jobs:
 
       - name: Build Android release APK
         run: flutter build apk --release
+
+      - name: Verify APK signature
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="$(ls -1 "$SDK_DIR"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose build/app/outputs/flutter-apk/app-release.apk
+          else
+            echo "apksigner not found; skipping signature verification."
+          fi
 
       - name: Prepare APK filename
         run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Cashew-release.apk
