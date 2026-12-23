@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
-tools:keep="@drawable/transfertransaction,@drawable/piggybank,@drawable/addtransaction"
+    tools:keep="@drawable/transfertransaction,@drawable/piggybank,@drawable/addtransaction,@drawable/notification_icon_android2,@drawable/plus_widget,@drawable/transfer_widget,@drawable/net_worth_widget,@drawable/net_worth_plus_widget,@drawable/widget_background"
 />
