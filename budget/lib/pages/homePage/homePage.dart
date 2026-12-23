@@ -273,7 +273,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                                   username: appStateSettings["username"] ?? "",
                                 ),
                               )
-                            : SizedBox.shrink(),
+                            : const Spacer(),
+                        const PendingTransactionsIconButton(),
                         Tooltip(
                           message: "edit-home".tr(),
                           child: IconButton(
