@@ -1,3 +1,4 @@
+import 'package:budget/pages/pendingTransactionsPage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
 import 'package:budget/struct/defaultPreferences.dart';
@@ -130,6 +131,7 @@ class TransactionsListPageState extends State<TransactionsListPage>
       selectedTransactionsAppBar: SelectedTransactionsAppBar(pageID: pageId),
       scrollbar: false,
       actions: [
+        const PendingTransactionsIconButton(),
         IconButton(
           tooltip: "filters".tr(),
           onPressed: () {

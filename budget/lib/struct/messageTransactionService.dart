@@ -34,6 +34,8 @@ class PendingMessageTransaction {
   final String source; // "sms", "notification", "manual"
   final double confidence;
   final bool matchedByTemplate;
+  final String? transactionPk;
+  final DateTime? resolvedAt;
 
   const PendingMessageTransaction({
     required this.id,
@@ -53,6 +55,8 @@ class PendingMessageTransaction {
     required this.source,
     this.confidence = 0.8,
     this.matchedByTemplate = false,
+    this.transactionPk,
+    this.resolvedAt,
   });
 
   double get signedAmount => isIncome ? amount.abs() : -amount.abs();
@@ -67,6 +71,9 @@ class PendingMessageTransaction {
     bool clearSubCategory = false,
     String? walletPk,
     DateTime? date,
+    String? transactionPk,
+    DateTime? resolvedAt,
+    bool clearResolvedAt = false,
   }) {
     return PendingMessageTransaction(
       id: id,
@@ -87,6 +94,8 @@ class PendingMessageTransaction {
       source: source,
       confidence: confidence,
       matchedByTemplate: matchedByTemplate,
+      transactionPk: transactionPk ?? this.transactionPk,
+      resolvedAt: clearResolvedAt ? null : (resolvedAt ?? this.resolvedAt),
     );
   }
 
@@ -108,6 +117,8 @@ class PendingMessageTransaction {
         'source': source,
         'confidence': confidence,
         'matchedByTemplate': matchedByTemplate,
+        'transactionPk': transactionPk,
+        'resolvedAt': resolvedAt?.toIso8601String(),
       };
 
   static PendingMessageTransaction? fromJson(Map<String, dynamic> json) {
@@ -133,6 +144,10 @@ class PendingMessageTransaction {
         source: json['source']?.toString() ?? 'sms',
         confidence: (json['confidence'] as num?)?.toDouble() ?? 0.8,
         matchedByTemplate: json['matchedByTemplate'] == true,
+        transactionPk: json['transactionPk']?.toString(),
+        resolvedAt: json['resolvedAt'] != null
+            ? DateTime.tryParse(json['resolvedAt'].toString())
+            : null,
       );
     } catch (_) {
       return null;
@@ -147,12 +162,21 @@ class MessageTransactionService {
       MethodChannel('com.budget.tracker_app/message_capture');
 
   static const String _pendingPrefsKey = 'pendingMessageTransactions';
+  static const String _addedPrefsKey = 'addedMessageTransactions';
+  static const String _dismissedPrefsKey = 'dismissedMessageTransactions';
   static const String _processedKeysPrefsKey = 'processedMessageDedupKeys';
   static const int _maxProcessedKeys = 500;
   static const int _maxPendingItems = 200;
+  static const int _maxHistoryItems = 200;
 
   static final ValueNotifier<List<PendingMessageTransaction>>
       pendingTransactionsNotifier =
+      ValueNotifier<List<PendingMessageTransaction>>([]);
+  static final ValueNotifier<List<PendingMessageTransaction>>
+      addedTransactionsNotifier =
+      ValueNotifier<List<PendingMessageTransaction>>([]);
+  static final ValueNotifier<List<PendingMessageTransaction>>
+      dismissedTransactionsNotifier =
       ValueNotifier<List<PendingMessageTransaction>>([]);
 
   static bool _initialized = false;
@@ -210,20 +234,27 @@ class MessageTransactionService {
     }
   }
 
+  static List<PendingMessageTransaction> _decodeList(String? raw) {
+    if (raw == null || raw.isEmpty) return [];
+    final List<dynamic> decoded = json.decode(raw) as List<dynamic>;
+    final List<PendingMessageTransaction> loaded = [];
+    for (final item in decoded) {
+      if (item is Map<String, dynamic>) {
+        final parsed = PendingMessageTransaction.fromJson(item);
+        if (parsed != null) loaded.add(parsed);
+      }
+    }
+    return loaded;
+  }
+
   static Future<void> _loadPersistedState() async {
     try {
-      final String? rawQueue = sharedPreferences.getString(_pendingPrefsKey);
-      if (rawQueue != null && rawQueue.isNotEmpty) {
-        final List<dynamic> decoded = json.decode(rawQueue) as List<dynamic>;
-        final List<PendingMessageTransaction> loaded = [];
-        for (final item in decoded) {
-          if (item is Map<String, dynamic>) {
-            final parsed = PendingMessageTransaction.fromJson(item);
-            if (parsed != null) loaded.add(parsed);
-          }
-        }
-        pendingTransactionsNotifier.value = loaded;
-      }
+      pendingTransactionsNotifier.value =
+          _decodeList(sharedPreferences.getString(_pendingPrefsKey));
+      addedTransactionsNotifier.value =
+          _decodeList(sharedPreferences.getString(_addedPrefsKey));
+      dismissedTransactionsNotifier.value =
+          _decodeList(sharedPreferences.getString(_dismissedPrefsKey));
 
       final String? rawKeys =
           sharedPreferences.getString(_processedKeysPrefsKey);
@@ -246,6 +277,24 @@ class MessageTransactionService {
         pendingTransactionsNotifier.value.take(_maxPendingItems).toList();
     await sharedPreferences.setString(
       _pendingPrefsKey,
+      json.encode(trimmed.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  static Future<void> _persistAdded() async {
+    final List<PendingMessageTransaction> trimmed =
+        addedTransactionsNotifier.value.take(_maxHistoryItems).toList();
+    await sharedPreferences.setString(
+      _addedPrefsKey,
+      json.encode(trimmed.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  static Future<void> _persistDismissed() async {
+    final List<PendingMessageTransaction> trimmed =
+        dismissedTransactionsNotifier.value.take(_maxHistoryItems).toList();
+    await sharedPreferences.setString(
+      _dismissedPrefsKey,
       json.encode(trimmed.map((e) => e.toJson()).toList()),
     );
   }
@@ -621,18 +670,93 @@ class MessageTransactionService {
     await _persistQueue();
   }
 
-  static Future<void> dismissPendingTransaction(String id) async {
-    final List<PendingMessageTransaction> next = pendingTransactionsNotifier
-        .value
-        .where((e) => e.id != id)
-        .toList();
+  static Future<void> dismissPendingTransaction(
+    String id, {
+    bool recordHistory = true,
+  }) async {
+    PendingMessageTransaction? removed;
+    final List<PendingMessageTransaction> next = [];
+    for (final e in pendingTransactionsNotifier.value) {
+      if (e.id == id) {
+        removed = e;
+      } else {
+        next.add(e);
+      }
+    }
     pendingTransactionsNotifier.value = next;
+    await _persistQueue();
+
+    if (recordHistory && removed != null) {
+      dismissedTransactionsNotifier.value = [
+        removed.copyWith(resolvedAt: DateTime.now()),
+        ...dismissedTransactionsNotifier.value.where((e) => e.id != removed!.id),
+      ].take(_maxHistoryItems).toList();
+      await _persistDismissed();
+    }
+  }
+
+  static Future<void> recordAddedFromManualEdit(
+      PendingMessageTransaction item) async {
+    await dismissPendingTransaction(item.id, recordHistory: false);
+    addedTransactionsNotifier.value = [
+      item.copyWith(resolvedAt: DateTime.now()),
+      ...addedTransactionsNotifier.value.where((e) => e.id != item.id),
+    ].take(_maxHistoryItems).toList();
+    await _persistAdded();
+  }
+
+  static Future<void> restoreDismissedTransaction(String id) async {
+    PendingMessageTransaction? target;
+    final List<PendingMessageTransaction> remaining = [];
+    for (final e in dismissedTransactionsNotifier.value) {
+      if (e.id == id) {
+        target = e;
+      } else {
+        remaining.add(e);
+      }
+    }
+    if (target == null) return;
+    dismissedTransactionsNotifier.value = remaining;
+    pendingTransactionsNotifier.value = [
+      target.copyWith(clearResolvedAt: true),
+      ...pendingTransactionsNotifier.value.where((e) => e.id != target!.id),
+    ];
+    await _persistDismissed();
     await _persistQueue();
   }
 
+  static Future<void> removeDismissedTransaction(String id) async {
+    dismissedTransactionsNotifier.value = dismissedTransactionsNotifier.value
+        .where((e) => e.id != id)
+        .toList();
+    await _persistDismissed();
+  }
+
+  static Future<void> clearDismissedHistory() async {
+    dismissedTransactionsNotifier.value = [];
+    await _persistDismissed();
+  }
+
+  static Future<void> clearAddedHistory() async {
+    addedTransactionsNotifier.value = [];
+    await _persistAdded();
+  }
+
   static Future<void> clearAllPending() async {
+    final DateTime now = DateTime.now();
+    final List<PendingMessageTransaction> moving =
+        pendingTransactionsNotifier.value
+            .map((e) => e.copyWith(resolvedAt: now))
+            .toList();
     pendingTransactionsNotifier.value = [];
     await _persistQueue();
+    if (moving.isNotEmpty) {
+      dismissedTransactionsNotifier.value = [
+        ...moving,
+        ...dismissedTransactionsNotifier.value,
+      ].take(_maxHistoryItems).toList();
+      await _persistDismissed();
+    }
   }
 
   static Future<Transaction?> confirmPendingTransaction(
@@ -682,10 +806,21 @@ class MessageTransactionService {
       await addAssociatedTitles(item.title.trim(), category);
     }
 
-    await dismissPendingTransaction(item.id);
+    await dismissPendingTransaction(item.id, recordHistory: false);
 
     if (rowId != null) {
       final Transaction added = await database.getTransactionFromRowId(rowId);
+      addedTransactionsNotifier.value = [
+        item.copyWith(
+          categoryPk: category.categoryPk,
+          subCategoryPk: subCategoryOverride?.categoryPk ?? item.subCategoryPk,
+          walletPk: walletPk,
+          transactionPk: added.transactionPk,
+          resolvedAt: DateTime.now(),
+        ),
+        ...addedTransactionsNotifier.value.where((e) => e.id != item.id),
+      ].take(_maxHistoryItems).toList();
+      await _persistAdded();
       flashTransaction(added.transactionPk);
       if (showSnackbar) {
         openSnackbar(

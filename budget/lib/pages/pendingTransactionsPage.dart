@@ -107,8 +107,87 @@ class PendingTransactionsBanner extends StatelessWidget {
   }
 }
 
+/// Persistent app-bar icon button with a live pending count badge.
+/// Always stays visible so users can reach Message Transactions history
+/// and scan controls even when the pending queue is empty.
+class PendingTransactionsIconButton extends StatelessWidget {
+  final EdgeInsetsGeometry padding;
+
+  const PendingTransactionsIconButton({
+    Key? key,
+    this.padding = const EdgeInsetsDirectional.all(15),
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<List<PendingMessageTransaction>>(
+      valueListenable: MessageTransactionService.pendingTransactionsNotifier,
+      builder: (context, pending, _) {
+        final int count = pending.length;
+        final ColorScheme scheme = Theme.of(context).colorScheme;
+        final IconData iconData = count > 0
+            ? (appStateSettings['outlinedIcons']
+                ? Icons.mark_email_unread_outlined
+                : Icons.mark_email_unread_rounded)
+            : (appStateSettings['outlinedIcons']
+                ? Icons.inbox_outlined
+                : Icons.inbox_rounded);
+
+        return Tooltip(
+          message: count > 0
+              ? 'Message transactions ($count pending)'
+              : 'Message transactions',
+          child: IconButton(
+            padding: padding,
+            onPressed: () {
+              pushRoute(context, const PendingTransactionsPage());
+            },
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(iconData),
+                if (count > 0)
+                  Positioned(
+                    right: -6,
+                    top: -5,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
+                      constraints: const BoxConstraints(minWidth: 17),
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : '$count',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: scheme.onPrimary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class PendingTransactionsPage extends StatefulWidget {
-  const PendingTransactionsPage({Key? key}) : super(key: key);
+  final int initialTabIndex;
+
+  const PendingTransactionsPage({
+    Key? key,
+    this.initialTabIndex = 0,
+  }) : super(key: key);
 
   @override
   State<PendingTransactionsPage> createState() =>
@@ -120,10 +199,12 @@ class _PendingTransactionsPageState extends State<PendingTransactionsPage> {
   bool _smsEnabled = false;
   bool _notifEnabled = false;
   bool _hasSmsPermission = false;
+  late int _selectedTab; // 0 = Pending, 1 = Added, 2 = Dismissed
 
   @override
   void initState() {
     super.initState();
+    _selectedTab = widget.initialTabIndex.clamp(0, 2);
     _smsEnabled = appStateSettings['smsScanning'] == true;
     _notifEnabled = appStateSettings['notificationScanning'] == true;
     _refreshPermissionsAndBuffer();
@@ -373,6 +454,371 @@ class _PendingTransactionsPageState extends State<PendingTransactionsPage> {
     );
   }
 
+  Widget _buildTabBar() {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: 15,
+        end: 15,
+        top: 6,
+        bottom: 10,
+      ),
+      child: ValueListenableBuilder<List<PendingMessageTransaction>>(
+        valueListenable: MessageTransactionService.pendingTransactionsNotifier,
+        builder: (context, pending, _) {
+          return ValueListenableBuilder<List<PendingMessageTransaction>>(
+            valueListenable:
+                MessageTransactionService.addedTransactionsNotifier,
+            builder: (context, added, _) {
+              return ValueListenableBuilder<List<PendingMessageTransaction>>(
+                valueListenable:
+                    MessageTransactionService.dismissedTransactionsNotifier,
+                builder: (context, dismissed, _) {
+                  return Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: getColor(context, 'lightDarkAccentHeavyLight'),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        _tabButton(0, 'Pending', pending.length),
+                        _tabButton(1, 'Added', added.length),
+                        _tabButton(2, 'Dismissed', dismissed.length),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _tabButton(int index, String label, int count) {
+    final bool selected = _selectedTab == index;
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Expanded(
+      child: Tappable(
+        borderRadius: 10,
+        color: selected
+            ? (appStateSettings['materialYou']
+                ? scheme.secondaryContainer
+                : scheme.primary.withOpacity(0.16))
+            : Colors.transparent,
+        onTap: () {
+          if (_selectedTab != index) {
+            setState(() => _selectedTab = index);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: TextFont(
+                  text: label,
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                  textColor: selected
+                      ? scheme.primary
+                      : getColor(context, 'textLight'),
+                  maxLines: 1,
+                ),
+              ),
+              if (count > 0) ...[
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? scheme.primary
+                        : getColor(context, 'textLight').withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: TextFont(
+                    text: count > 99 ? '99+' : '$count',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
+                    textColor: selected
+                        ? scheme.onPrimary
+                        : getColor(context, 'textLight'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPendingSection(bool isAndroid) {
+    return ValueListenableBuilder<List<PendingMessageTransaction>>(
+      valueListenable: MessageTransactionService.pendingTransactionsNotifier,
+      builder: (context, pending, _) {
+        final int readyCount = pending
+            .where((e) => e.categoryPk != null && e.categoryPk!.isNotEmpty)
+            .length;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: 20,
+                end: 14,
+                top: 4,
+                bottom: 6,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextFont(
+                      text: 'Pending Review (${pending.length})',
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (readyCount > 0)
+                    TextButton(
+                      onPressed: () async {
+                        await MessageTransactionService
+                            .confirmAllReadyPending();
+                      },
+                      child: TextFont(
+                        text: 'Approve Ready ($readyCount)',
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        textColor: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  if (pending.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Clear all pending',
+                      onPressed: () {
+                        openPopup(
+                          context,
+                          title: 'Clear pending queue?',
+                          description:
+                              'All ${pending.length} pending items will be moved to Dismissed.',
+                          onSubmitLabel: 'Clear',
+                          onCancelLabel: 'Cancel',
+                          onCancel: () => popRoute(context),
+                          onSubmit: () async {
+                            popRoute(context);
+                            await MessageTransactionService.clearAllPending();
+                          },
+                        );
+                      },
+                      icon: Icon(
+                        appStateSettings['outlinedIcons']
+                            ? Icons.delete_sweep_outlined
+                            : Icons.delete_sweep_rounded,
+                        size: 20,
+                        color: getColor(context, 'textLight'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (pending.isEmpty)
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: 15,
+                  vertical: 4,
+                ),
+                child: StatusBox(
+                  title: 'All caught up',
+                  description: isAndroid
+                      ? 'Detected bank/UPI SMS and notification transactions will appear here for you to confirm.'
+                      : 'Use "Paste / Test a Message" below to test message parsing on this platform.',
+                  icon: appStateSettings['outlinedIcons']
+                      ? Icons.mark_chat_read_outlined
+                      : Icons.mark_chat_read_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              )
+            else
+              for (final PendingMessageTransaction item in pending)
+                _PendingTransactionCard(
+                  key: ValueKey(item.id),
+                  item: item,
+                ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildAddedSection() {
+    return ValueListenableBuilder<List<PendingMessageTransaction>>(
+      valueListenable: MessageTransactionService.addedTransactionsNotifier,
+      builder: (context, added, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: 20,
+                end: 14,
+                top: 4,
+                bottom: 6,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextFont(
+                      text: 'Added Transactions (${added.length})',
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (added.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Clear added history',
+                      onPressed: () {
+                        openPopup(
+                          context,
+                          title: 'Clear added history?',
+                          description:
+                              'This only clears the inbox log. Your transactions in Cashew will not be deleted.',
+                          onSubmitLabel: 'Clear',
+                          onCancelLabel: 'Cancel',
+                          onCancel: () => popRoute(context),
+                          onSubmit: () async {
+                            popRoute(context);
+                            await MessageTransactionService.clearAddedHistory();
+                          },
+                        );
+                      },
+                      icon: Icon(
+                        appStateSettings['outlinedIcons']
+                            ? Icons.delete_sweep_outlined
+                            : Icons.delete_sweep_rounded,
+                        size: 20,
+                        color: getColor(context, 'textLight'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (added.isEmpty)
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: 15,
+                  vertical: 4,
+                ),
+                child: StatusBox(
+                  title: 'No added captures yet',
+                  description:
+                      'Transactions you approve from SMS or notifications will appear here with their source details and raw message.',
+                  icon: appStateSettings['outlinedIcons']
+                      ? Icons.receipt_long_outlined
+                      : Icons.receipt_long_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              )
+            else
+              for (final PendingMessageTransaction item in added)
+                _HistoryTransactionCard(
+                  key: ValueKey('added-${item.id}'),
+                  item: item,
+                  isDismissed: false,
+                ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildDismissedSection() {
+    return ValueListenableBuilder<List<PendingMessageTransaction>>(
+      valueListenable: MessageTransactionService.dismissedTransactionsNotifier,
+      builder: (context, dismissed, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: 20,
+                end: 14,
+                top: 4,
+                bottom: 6,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextFont(
+                      text: 'Dismissed (${dismissed.length})',
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (dismissed.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Clear dismissed history',
+                      onPressed: () {
+                        openPopup(
+                          context,
+                          title: 'Clear dismissed items?',
+                          description:
+                              'All ${dismissed.length} dismissed items will be permanently removed from this list.',
+                          onSubmitLabel: 'Clear',
+                          onCancelLabel: 'Cancel',
+                          onCancel: () => popRoute(context),
+                          onSubmit: () async {
+                            popRoute(context);
+                            await MessageTransactionService
+                                .clearDismissedHistory();
+                          },
+                        );
+                      },
+                      icon: Icon(
+                        appStateSettings['outlinedIcons']
+                            ? Icons.delete_sweep_outlined
+                            : Icons.delete_sweep_rounded,
+                        size: 20,
+                        color: getColor(context, 'textLight'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (dismissed.isEmpty)
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: 15,
+                  vertical: 4,
+                ),
+                child: StatusBox(
+                  title: 'No dismissed messages',
+                  description:
+                      'Skipped messages stay here so you can restore them if needed.',
+                  icon: appStateSettings['outlinedIcons']
+                      ? Icons.restore_from_trash_outlined
+                      : Icons.restore_from_trash_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              )
+            else
+              for (final PendingMessageTransaction item in dismissed)
+                _HistoryTransactionCard(
+                  key: ValueKey('dismissed-${item.id}'),
+                  item: item,
+                  isDismissed: true,
+                ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool isAndroid = MessageTransactionService.isAndroidNative;
@@ -399,105 +845,15 @@ class _PendingTransactionsPageState extends State<PendingTransactionsPage> {
           ),
       ],
       listWidgets: [
-        // Pending review queue
-        ValueListenableBuilder<List<PendingMessageTransaction>>(
-          valueListenable:
-              MessageTransactionService.pendingTransactionsNotifier,
-          builder: (context, pending, _) {
-            final int readyCount = pending
-                .where((e) => e.categoryPk != null && e.categoryPk!.isNotEmpty)
-                .length;
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    start: 20,
-                    end: 14,
-                    top: 4,
-                    bottom: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextFont(
-                          text: 'Pending Review (${pending.length})',
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (readyCount > 0)
-                        TextButton(
-                          onPressed: () async {
-                            await MessageTransactionService
-                                .confirmAllReadyPending();
-                          },
-                          child: TextFont(
-                            text: 'Approve Ready ($readyCount)',
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            textColor: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                      if (pending.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Clear all pending',
-                          onPressed: () {
-                            openPopup(
-                              context,
-                              title: 'Clear pending queue?',
-                              description:
-                                  'All ${pending.length} pending items will be dismissed without adding them to Cashew.',
-                              onSubmitLabel: 'Clear',
-                              onCancelLabel: 'Cancel',
-                              onCancel: () => popRoute(context),
-                              onSubmit: () async {
-                                popRoute(context);
-                                await MessageTransactionService
-                                    .clearAllPending();
-                              },
-                            );
-                          },
-                          icon: Icon(
-                            appStateSettings['outlinedIcons']
-                                ? Icons.delete_sweep_outlined
-                                : Icons.delete_sweep_rounded,
-                            size: 20,
-                            color: getColor(context, 'textLight'),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (pending.isEmpty)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 15,
-                      vertical: 4,
-                    ),
-                    child: StatusBox(
-                      title: 'All caught up',
-                      description: isAndroid
-                          ? 'Detected bank/UPI SMS and notification transactions will appear here for you to confirm.'
-                          : 'Use "Paste a Message" below to test message parsing on this platform.',
-                      icon: appStateSettings['outlinedIcons']
-                          ? Icons.mark_chat_read_outlined
-                          : Icons.mark_chat_read_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  )
-                else
-                  for (final PendingMessageTransaction item in pending)
-                    _PendingTransactionCard(
-                      key: ValueKey(item.id),
-                      item: item,
-                    ),
-              ],
-            );
-          },
-        ),
+        _buildTabBar(),
+        if (_selectedTab == 0)
+          _buildPendingSection(isAndroid)
+        else if (_selectedTab == 1)
+          _buildAddedSection()
+        else
+          _buildDismissedSection(),
         const SizedBox(height: 16),
+        if (_selectedTab == 0) ...[
         Padding(
           padding: const EdgeInsetsDirectional.only(
             start: 20,
@@ -574,6 +930,7 @@ class _PendingTransactionsPageState extends State<PendingTransactionsPage> {
             textColor: getColor(context, 'textLight'),
           ),
         ),
+        ],
         const SizedBox(height: 24),
       ],
     );
@@ -689,7 +1046,7 @@ class _PendingTransactionCardState extends State<_PendingTransactionCard> {
         selectedNotes: widget.item.rawMessage,
         startInitialAddTransactionSequence: false,
         onTransactionAdded: () {
-          MessageTransactionService.dismissPendingTransaction(widget.item.id);
+          MessageTransactionService.recordAddedFromManualEdit(widget.item);
         },
       ),
     );
@@ -945,6 +1302,328 @@ class _PendingTransactionCardState extends State<_PendingTransactionCard> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _HistoryTransactionCard extends StatefulWidget {
+  final PendingMessageTransaction item;
+  final bool isDismissed;
+
+  const _HistoryTransactionCard({
+    Key? key,
+    required this.item,
+    required this.isDismissed,
+  }) : super(key: key);
+
+  @override
+  State<_HistoryTransactionCard> createState() =>
+      _HistoryTransactionCardState();
+}
+
+class _HistoryTransactionCardState extends State<_HistoryTransactionCard> {
+  bool _showRaw = false;
+  TransactionCategory? _category;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategory();
+  }
+
+  Future<void> _loadCategory() async {
+    final String? pk = widget.item.categoryPk;
+    if (pk == null || pk.isEmpty || pk == '-1') return;
+    final TransactionCategory? cat =
+        await database.getCategoryInstanceOrNull(pk);
+    if (mounted) setState(() => _category = cat);
+  }
+
+  Future<void> _openLinkedTransaction() async {
+    final String? txPk = widget.item.transactionPk;
+    if (txPk == null || txPk.isEmpty || txPk == '-1') return;
+    try {
+      final Transaction tx = await database.getTransactionFromPk(txPk);
+      if (!mounted) return;
+      await pushRoute(
+        context,
+        AddTransactionPage(
+          transaction: tx,
+          routesToPopAfterDelete: RoutesToPopAfterDelete.One,
+        ),
+      );
+    } catch (_) {
+      openSnackbar(
+        SnackbarMessage(
+          title: 'Transaction not found',
+          description: 'It may have been deleted from Cashew.',
+          icon: appStateSettings['outlinedIcons']
+              ? Icons.info_outline
+              : Icons.info_rounded,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AllWallets allWallets = Provider.of<AllWallets>(context);
+    final TransactionWallet? wallet =
+        allWallets.indexedByPk[widget.item.walletPk];
+    final Color amountColor = widget.item.isIncome
+        ? getColor(context, 'incomeAmount')
+        : getColor(context, 'expenseAmount');
+    final String formattedAmount = convertToMoney(
+      allWallets,
+      widget.item.amount,
+      currencyKey: wallet?.currency ?? widget.item.currencyCode,
+    );
+    final String sourceLabel = widget.item.source == 'sms'
+        ? 'SMS'
+        : widget.item.source == 'notification'
+            ? 'Notification'
+            : 'Manual';
+    final String dateLabel =
+        '${getWordedDateShort(widget.item.date)} • ${DateFormat.jm().format(widget.item.date)}';
+
+    final List<String> metaParts = [sourceLabel];
+    if (widget.item.accountLast4 != null &&
+        widget.item.accountLast4!.isNotEmpty) {
+      metaParts.add('••${widget.item.accountLast4}');
+    }
+    if (widget.item.referenceId != null &&
+        widget.item.referenceId!.isNotEmpty) {
+      metaParts.add('Ref: ${widget.item.referenceId}');
+    }
+    metaParts.add(dateLabel);
+
+    final bool hasLinkedTx = !widget.isDismissed &&
+        widget.item.transactionPk != null &&
+        widget.item.transactionPk!.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: 15,
+        vertical: 5,
+      ),
+      child: Tappable(
+        borderRadius: 15,
+        color: getColor(context, 'lightDarkAccentHeavyLight'),
+        onTap: hasLinkedTx ? _openLinkedTransaction : null,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _category != null
+                      ? CategoryIcon(
+                          category: _category,
+                          size: 22,
+                          sizePadding: 16,
+                          borderRadius: 11,
+                          canEditByLongPress: false,
+                        )
+                      : Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: amountColor.withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            widget.item.source == 'sms'
+                                ? (appStateSettings['outlinedIcons']
+                                    ? Icons.sms_outlined
+                                    : Icons.sms_rounded)
+                                : (appStateSettings['outlinedIcons']
+                                    ? Icons.notifications_outlined
+                                    : Icons.notifications_rounded),
+                            color: amountColor,
+                            size: 19,
+                          ),
+                        ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextFont(
+                          text: widget.item.title,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          maxLines: 1,
+                        ),
+                        const SizedBox(height: 2),
+                        TextFont(
+                          text: metaParts.join(' • '),
+                          fontSize: 12,
+                          textColor: getColor(context, 'textLight'),
+                          maxLines: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextFont(
+                    text: '${widget.item.isIncome ? '+' : '-'}$formattedAmount',
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    textColor: widget.isDismissed
+                        ? getColor(context, 'textLight')
+                        : amountColor,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (widget.item.sender != null &&
+                      widget.item.sender!.isNotEmpty)
+                    _metaChip(widget.item.sender!, Icons.person_outline),
+                  if (wallet != null)
+                    _metaChip(
+                      wallet.name,
+                      appStateSettings['outlinedIcons']
+                          ? Icons.account_balance_wallet_outlined
+                          : Icons.account_balance_wallet_rounded,
+                    ),
+                  Tappable(
+                    borderRadius: 10,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surface
+                        .withOpacity(0.7),
+                    onTap: () => setState(() => _showRaw = !_showRaw),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _showRaw
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                            size: 14,
+                            color: getColor(context, 'textLight'),
+                          ),
+                          const SizedBox(width: 4),
+                          TextFont(
+                            text: _showRaw ? 'Hide message' : 'View message',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_showRaw) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceVariant
+                        .withOpacity(0.5),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: SelectableText(
+                    widget.item.rawMessage,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: getColor(context, 'textLight'),
+                    ),
+                  ),
+                ),
+              ],
+              if (widget.isDismissed) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Button(
+                        label: 'Delete',
+                        color: Colors.transparent,
+                        textColor: getColor(context, 'textLight'),
+                        onTap: () async {
+                          await MessageTransactionService
+                              .removeDismissedTransaction(widget.item.id);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Button(
+                        label: 'Restore',
+                        color: Theme.of(context).colorScheme.secondaryContainer,
+                        textColor:
+                            Theme.of(context).colorScheme.onSecondaryContainer,
+                        onTap: () async {
+                          await MessageTransactionService
+                              .restoreDismissedTransaction(widget.item.id);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ] else if (hasLinkedTx) ...[
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextFont(
+                      text: 'Tap to open transaction',
+                      fontSize: 11.5,
+                      textColor: Theme.of(context).colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _metaChip(String label, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface.withOpacity(0.55),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: getColor(context, 'textLight')),
+          const SizedBox(width: 4),
+          TextFont(
+            text: label,
+            fontSize: 11.5,
+            textColor: getColor(context, 'textLight'),
+            fontWeight: FontWeight.w500,
+          ),
+        ],
       ),
     );
   }
