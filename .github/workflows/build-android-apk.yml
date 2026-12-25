@@ -38,11 +38,11 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Run message parser tests
-        run: dart test/transaction_message_parser_test.dart
-
       - name: Install Flutter dependencies
         run: flutter pub get
+
+      - name: Run tests
+        run: flutter test
 
       - name: Configure Android signing keystore
         env:

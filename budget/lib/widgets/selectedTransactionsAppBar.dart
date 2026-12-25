@@ -419,9 +419,11 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                             );
                           }
                           globalSelectedID.value = {
-                          ...globalSelectedID.value,
-                          pageID: globalTransactionsListedOnPageID[pageID] ?? [],
-                        };
+                            ...globalSelectedID.value,
+                            pageID: [
+                              ...?globalTransactionsListedOnPageID[pageID]
+                            ],
+                          };
                         },
                       ),
                     if (enableDuplicate)

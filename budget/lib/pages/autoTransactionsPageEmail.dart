@@ -612,8 +612,9 @@ String? getTransactionTitleFromEmail(String messageString,
     String titleTransactionBefore, String titleTransactionAfter) {
   String? title;
   try {
-    int startIndex = messageString.indexOf(titleTransactionBefore) +
-        titleTransactionBefore.length;
+    int beforeIndex = messageString.indexOf(titleTransactionBefore);
+    if (beforeIndex == -1) return null;
+    int startIndex = beforeIndex + titleTransactionBefore.length;
     int endIndex = messageString.indexOf(titleTransactionAfter, startIndex);
     title = messageString.substring(startIndex, endIndex);
     title = title.replaceAll("\n", "");
@@ -627,8 +628,9 @@ double? getTransactionAmountFromEmail(String messageString,
     String amountTransactionBefore, String amountTransactionAfter) {
   double? amountDouble;
   try {
-    int startIndex = messageString.indexOf(amountTransactionBefore) +
-        amountTransactionBefore.length;
+    int beforeIndex = messageString.indexOf(amountTransactionBefore);
+    if (beforeIndex == -1) return null;
+    int startIndex = beforeIndex + amountTransactionBefore.length;
     int endIndex = messageString.indexOf(amountTransactionAfter, startIndex);
     String amountString = messageString.substring(startIndex, endIndex);
     amountDouble = double.parse(amountString.replaceAll(RegExp('[^0-9.]'), ''));

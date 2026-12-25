@@ -46,4 +46,16 @@ for lang in languages:
 
     current_lang_index += 1
 
+# Keys that are not in the sheet yet, so regenerating does not drop them
+with open(dir_path + "local-translations.json", "r", encoding="utf-8") as file:
+    local_translations = json.load(file)
+for lang, entries in local_translations.items():
+    path = dir_path + "generated/" + lang + ".json"
+    with open(path, "r", encoding="utf-8") as file:
+        lang_data = json.load(file)
+    for key, value in entries.items():
+        lang_data.setdefault(key, value)
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(lang_data, file, indent=2, ensure_ascii=False)
+
 print("Done!")

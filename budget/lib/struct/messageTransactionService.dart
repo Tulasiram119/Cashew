@@ -11,6 +11,7 @@ import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/transactionEntry/transactionEntry.dart';
 import 'package:budget/widgets/transactionEntry/transactionLabel.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -216,9 +217,9 @@ class MessageTransactionService {
         if (added != null) {
           openSnackbar(
             SnackbarMessage(
-              title: 'Transaction detected',
+              title: 'msg-detected'.tr(),
               description:
-                  '${added.title} (${added.isIncome ? "+" : "-"}${added.amount.toStringAsFixed(2)}) added to review queue',
+                  '${added.title} (${added.isIncome ? "+" : "-"}${added.amount.toStringAsFixed(2)})',
               icon: appStateSettings['outlinedIcons']
                   ? Icons.sms_outlined
                   : Icons.sms_rounded,
@@ -520,11 +521,20 @@ class MessageTransactionService {
             template.amountTransactionAfter,
           );
           if (tAmount != null && tAmount != 0 && tTitle != null) {
-            final bool isIncome = tAmount > 0;
             final String? matchedCategoryPk = await _resolveCategoryPk(
               tTitle,
               fallbackCategoryPk: template.defaultCategoryFk,
             );
+            // The template amount carries no sign, so take the direction from
+            // the category, then from the message wording
+            final TransactionCategory? matchedCategory =
+                matchedCategoryPk == null
+                    ? null
+                    : await database
+                        .getCategoryInstanceOrNull(matchedCategoryPk);
+            final bool isIncome = matchedCategory?.income ??
+                TransactionMessageParser.parse(body)?.isIncome ??
+                false;
             final String? matchedWalletPk = await _resolveWalletPk(
               preferredWalletPk: template.walletFk,
             );
@@ -705,6 +715,25 @@ class MessageTransactionService {
     await _persistAdded();
   }
 
+  /// Deletes the transaction created from a message and queues it again
+  static Future<void> undoAdd(String id) async {
+    final PendingMessageTransaction? item =
+        addedTransactionsNotifier.value.where((e) => e.id == id).firstOrNull;
+    if (item == null) return;
+    addedTransactionsNotifier.value =
+        addedTransactionsNotifier.value.where((e) => e.id != id).toList();
+    await _persistAdded();
+    final String? transactionPk = item.transactionPk;
+    if (transactionPk != null) {
+      await database.deleteTransaction(transactionPk);
+    }
+    pendingTransactionsNotifier.value = [
+      item.copyWith(clearResolvedAt: true),
+      ...pendingTransactionsNotifier.value,
+    ];
+    await _persistQueue();
+  }
+
   static Future<void> restoreDismissedTransaction(String id) async {
     PendingMessageTransaction? target;
     final List<PendingMessageTransaction> remaining = [];
@@ -780,6 +809,36 @@ class MessageTransactionService {
         appStateSettings['selectedWalletPk']?.toString() ??
         '0';
 
+    // A second tap, or "Approve Ready" while a card is saving, must not insert
+    // the same item twice
+    if (!_confirmingIds.add(item.id)) return null;
+    try {
+      return await _insertPendingTransaction(
+        item,
+        category: category,
+        subCategoryPk: subCategoryOverride?.categoryPk ?? item.subCategoryPk,
+        walletPk: walletPk,
+        showSnackbar: showSnackbar,
+      );
+    } finally {
+      _confirmingIds.remove(item.id);
+    }
+  }
+
+  static final Set<String> _confirmingIds = {};
+
+  static Future<Transaction?> _insertPendingTransaction(
+    PendingMessageTransaction item, {
+    required TransactionCategory category,
+    required String? subCategoryPk,
+    required String walletPk,
+    required bool showSnackbar,
+  }) async {
+    // Already added or dismissed
+    if (!pendingTransactionsNotifier.value.any((e) => e.id == item.id)) {
+      return null;
+    }
+
     final String note = _buildTransactionNote(item);
     final double signedAmount =
         item.isIncome ? item.amount.abs() : -item.amount.abs();
@@ -791,7 +850,7 @@ class MessageTransactionService {
         amount: signedAmount,
         note: note,
         categoryFk: category.categoryPk,
-        subCategoryFk: subCategoryOverride?.categoryPk ?? item.subCategoryPk,
+        subCategoryFk: subCategoryPk,
         walletFk: walletPk,
         dateCreated: item.date,
         income: item.isIncome,
@@ -813,7 +872,7 @@ class MessageTransactionService {
       addedTransactionsNotifier.value = [
         item.copyWith(
           categoryPk: category.categoryPk,
-          subCategoryPk: subCategoryOverride?.categoryPk ?? item.subCategoryPk,
+          subCategoryPk: subCategoryPk,
           walletPk: walletPk,
           transactionPk: added.transactionPk,
           resolvedAt: DateTime.now(),
@@ -825,7 +884,7 @@ class MessageTransactionService {
       if (showSnackbar) {
         openSnackbar(
           SnackbarMessage(
-            title: 'Added transaction',
+            title: 'msg-added-one'.tr(),
             description: await getTransactionLabel(added),
             icon: appStateSettings['outlinedIcons']
                 ? Icons.check_circle_outline
@@ -854,7 +913,7 @@ class MessageTransactionService {
     if (added > 0) {
       openSnackbar(
         SnackbarMessage(
-          title: 'Added $added transaction${added == 1 ? "" : "s"}',
+          title: 'msg-added-count'.tr(namedArgs: {'count': added.toString()}),
           icon: appStateSettings['outlinedIcons']
               ? Icons.done_all_outlined
               : Icons.done_all_rounded,

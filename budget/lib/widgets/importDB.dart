@@ -12,6 +12,16 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 
+/// Every SQLite 3 database file starts with this header
+bool isSQLiteDatabase(Uint8List bytes) {
+  final List<int> header = "SQLite format 3\u0000".codeUnits;
+  if (bytes.length < header.length) return false;
+  for (int i = 0; i < header.length; i++) {
+    if (bytes[i] != header[i]) return false;
+  }
+  return true;
+}
+
 Future<String?> importDBFileFromDevice(BuildContext context) async {
   // Avoid using a file filter: PlatformException(FilePicker, Unsupported filter....
   FilePickerResult? result = await FilePicker.platform.pickFiles();
@@ -38,16 +48,23 @@ Future<String?> importDBFileFromDevice(BuildContext context) async {
     ));
   }
 
-  await cancelAndPreventSyncOperation();
-
-  if (kIsWeb) {
-    Uint8List fileBytes = result.files.single.bytes!;
-    await overwriteDefaultDB(fileBytes);
-  } else {
-    File file = File(result.files.single.path ?? "");
-    Uint8List fileBytes = await file.readAsBytes();
-    await overwriteDefaultDB(fileBytes);
+  final Uint8List fileBytes = kIsWeb
+      ? result.files.single.bytes!
+      : await File(result.files.single.path ?? "").readAsBytes();
+  // Overwriting the database with any other kind of file would destroy all data
+  if (!isSQLiteDatabase(fileBytes)) {
+    openSnackbar(SnackbarMessage(
+      title: "error-importing".tr(),
+      description: "import-warning-description".tr(),
+      icon: appStateSettings["outlinedIcons"]
+          ? Icons.error_outlined
+          : Icons.error_rounded,
+    ));
+    return null;
   }
+
+  await cancelAndPreventSyncOperation();
+  await overwriteDefaultDB(fileBytes);
   await resetLanguageToSystem(context);
   await updateSettings("databaseJustImported", true,
       pagesNeedingRefresh: [], updateGlobalState: false);
