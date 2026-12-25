@@ -184,12 +184,9 @@ class RenderHomePageWidgetsState extends State<RenderHomePageWidgets> {
             appStateSettings["netWorthAllWallets"] == true) walletPks = null;
         return Container(
           child: StreamBuilder<TotalWithCount?>(
-            stream: database.watchTotalWithCountOfWallet(
-              isIncome: null,
+            stream: database.watchNetWorth(
               allWallets: Provider.of<AllWallets>(context),
-              followCustomPeriodCycle: true,
-              cycleSettingsExtension: "NetWorth",
-              searchFilters: SearchFilters(walletPks: walletPks ?? []),
+              walletPks: walletPks,
             ),
             builder: (context, snapshot) {
               Future.delayed(Duration.zero, () async {

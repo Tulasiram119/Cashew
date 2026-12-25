@@ -381,12 +381,17 @@ Future<DeletePopupAction?> deleteWalletPopup(
   if (action == DeletePopupAction.Delete) {
     int transactionsFromWalletLength =
         (await database.getAllTransactionsFromWallet(wallet.walletPk)).length;
+    int investmentsFromWalletLength =
+        (await database.getInvestmentsOfWallet(wallet.walletPk)).length;
     dynamic result = true;
-    if (transactionsFromWalletLength > 0) {
+    if (transactionsFromWalletLength > 0 || investmentsFromWalletLength > 0) {
       result = await openPopup(
         context,
         title: "delete-all-transactions-question".tr(),
-        description: "delete-account-merge-warning".tr(),
+        description: "delete-account-merge-warning".tr() +
+            (investmentsFromWalletLength > 0
+                ? "\n\n" + "delete-account-investments-warning".tr()
+                : ""),
         icon: appStateSettings["outlinedIcons"]
             ? Icons.warning_outlined
             : Icons.warning_rounded,

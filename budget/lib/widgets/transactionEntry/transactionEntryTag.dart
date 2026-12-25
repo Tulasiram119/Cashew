@@ -58,6 +58,7 @@ class TransactionEntryTag extends StatelessWidget {
             transaction.objectiveLoanFk != null, //3
             transaction.objectiveFk != null, //4
             showExcludedBudgetTagCheck, //5
+            transaction.investmentFk != null, //6
           ];
           int tagCount = tagsToShow.where((element) => element == true).length;
           List<Widget> tags = [
@@ -173,6 +174,20 @@ class TransactionEntryTag extends StatelessWidget {
               color: Colors.grey,
               name: "excluded".tr(),
             ),
+            // 6
+            Builder(builder: (context) {
+              if (transaction.investmentFk == null) return SizedBox.shrink();
+              return StreamBuilder<Investment?>(
+                stream: database.watchInvestment(transaction.investmentFk!),
+                builder: (context, snapshot) {
+                  if (snapshot.data == null) return SizedBox.shrink();
+                  return TransactionTag(
+                    color: Theme.of(context).colorScheme.primary,
+                    name: snapshot.data!.name,
+                  );
+                },
+              );
+            }),
           ];
           // work in preogress...
           // if maxwidth > maxWidth/tagCount, wrap in flexible, otherwise dont

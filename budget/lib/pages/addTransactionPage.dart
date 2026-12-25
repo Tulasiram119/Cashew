@@ -189,6 +189,10 @@ class _AddTransactionPageState extends State<AddTransactionPage>
 
   void setSelectedCategory(TransactionCategory category,
       {bool setIncome = true}) {
+    if (isInvestmentTransaction && category.categoryPk != "0") {
+      showInvestmentLockedMessage();
+      return;
+    }
     if (isAddedToLoanObjective == false &&
         setIncome &&
         category.categoryPk != "0" &&
@@ -366,7 +370,23 @@ class _AddTransactionPageState extends State<AddTransactionPage>
     });
   }
 
+  bool get isInvestmentTransaction => widget.transaction?.investmentFk != null;
+
+  void showInvestmentLockedMessage() {
+    openSnackbar(SnackbarMessage(
+      title: "investment-transaction-locked".tr(),
+      icon: appStateSettings["outlinedIcons"]
+          ? Icons.lock_outlined
+          : Icons.lock_rounded,
+    ));
+  }
+
   void setSelectedWalletPk(String selectedWalletPkPassed) {
+    if (isInvestmentTransaction &&
+        selectedWalletPkPassed != widget.transaction!.walletFk) {
+      showInvestmentLockedMessage();
+      return;
+    }
     setState(() {
       selectedWalletPk = selectedWalletPkPassed;
     });
@@ -644,6 +664,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
       transactionPk:
           widget.transaction != null ? widget.transaction!.transactionPk : "-1",
       pairedTransactionFk: widget.transaction?.pairedTransactionFk,
+      investmentFk: widget.transaction?.investmentFk,
       name: (selectedTitle ?? "").trim(),
       amount: (selectedIncome || selectedAmount == 0 //Prevent negative 0
           ? (selectedAmount ?? 0).abs()

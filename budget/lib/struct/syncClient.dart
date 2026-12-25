@@ -464,6 +464,20 @@ Future<bool> _syncData(BuildContext context) async {
       print("NEW OBJECTIVES");
       print(newObjectives);
 
+      List<Investment> newInvestments =
+          await databaseSync.getAllNewInvestments(lastSynced);
+      for (Investment newEntry in newInvestments) {
+        syncLogs.add(SyncLog(
+          deleteLogType: null,
+          updateLogType: UpdateLogType.Investment,
+          pk: newEntry.investmentPk,
+          itemToUpdate: newEntry,
+          transactionDateTime: newEntry.dateTimeModified,
+        ));
+      }
+      print("NEW INVESTMENTS");
+      print(newInvestments);
+
       List<DeleteLog> deleteLogs =
           await databaseSync.getAllNewDeleteLogs(lastSynced);
 
