@@ -588,8 +588,8 @@ class SettingsPageContent extends StatelessWidget {
                 builder: (context, pending, _) {
                   return SettingsContainerOpenPage(
                     title: pending.isEmpty
-                        ? "Message Transactions"
-                        : "Message Transactions (${pending.length})",
+                        ? "msg-transactions".tr()
+                        : "${'msg-transactions'.tr()} (${pending.length})",
                     description: "Auto-capture from SMS & notifications",
                     openPage: const PendingTransactionsPage(),
                     icon: appStateSettings["outlinedIcons"]

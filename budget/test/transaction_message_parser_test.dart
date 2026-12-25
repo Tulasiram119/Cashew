@@ -1,26 +1,15 @@
-import '../lib/struct/transactionMessageParser.dart';
+import 'package:budget/struct/transactionMessageParser.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void expectEqual(Object? actual, Object? expected, String label) {
-  if (actual != expected) {
-    throw StateError('FAIL [$label]: expected <$expected>, got <$actual>');
-  }
+  expect(actual, expected, reason: label);
 }
 
 void expectTrue(bool condition, String label) {
-  if (!condition) {
-    throw StateError('FAIL [$label]: expected true, got false');
-  }
+  expect(condition, isTrue, reason: label);
 }
 
 void main() {
-  int passed = 0;
-
-  void test(String name, void Function() fn) {
-    fn();
-    passed++;
-    print('PASS: $name');
-  }
-
   final fixedTime = DateTime.utc(2026, 12, 22, 10, 0);
 
   test('HDFC UPI debit SMS', () {
@@ -204,5 +193,4 @@ void main() {
     expectEqual(a.buildDedupKey(), b.buildDedupKey(), 'dedup key match');
   });
 
-  print('\nAll $passed parser tests passed!');
 }

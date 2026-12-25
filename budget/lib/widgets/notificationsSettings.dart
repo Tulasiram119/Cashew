@@ -480,6 +480,15 @@ Future<bool> cancelUpcomingTransactionsNotification() async {
     idStart++;
     await flutterLocalNotificationsPlugin.cancel(idStart);
   }
+  // Transactions since deleted or paid, and those further out than the query
+  // above, still have pending notifications. Upcoming ids start above 100
+  final List<PendingNotificationRequest> pendingRequests =
+      await flutterLocalNotificationsPlugin.pendingNotificationRequests();
+  for (PendingNotificationRequest request in pendingRequests) {
+    if (request.id > 100) {
+      await flutterLocalNotificationsPlugin.cancel(request.id);
+    }
+  }
   print("Cancelled notifications for upcoming");
   return true;
 }
