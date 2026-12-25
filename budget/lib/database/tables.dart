@@ -1,5 +1,6 @@
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addBudgetPage.dart';
+import 'package:budget/pages/addWalletPage.dart';
 import 'package:budget/pages/homePage/homePageLineGraph.dart';
 import 'package:budget/pages/objectivesListPage.dart';
 import 'package:budget/pages/transactionFilters.dart';
@@ -26,7 +27,7 @@ import 'package:budget/pages/activityPage.dart';
 import 'package:flutter/material.dart' show RangeValues;
 part 'tables.g.dart';
 
-int schemaVersionGlobal = 46;
+int schemaVersionGlobal = 47;
 
 // To update and migrate the database, check the README
 
@@ -52,6 +53,13 @@ enum TransactionSpecialType {
 enum ObjectiveType {
   goal,
   loan, //income==true ? lent (loan) : borrowed
+}
+
+// Stored as an integer, only append new values
+enum InvestmentType {
+  mutualFund,
+  fixedDeposit,
+  other,
 }
 
 enum SharedOwnerMember {
@@ -221,6 +229,7 @@ enum DeleteLogType {
   ScannerTemplate,
   Objective,
   Unused, // Was for the scanner template, but is now unused
+  Investment,
 }
 
 enum UpdateLogType {
@@ -233,6 +242,7 @@ enum UpdateLogType {
   ScannerTemplate,
   Objective,
   Unused, // Was for the scanner template, but is now unused
+  Investment,
 }
 
 @DataClassName('DeleteLog')
@@ -334,6 +344,8 @@ class Transactions extends Table {
       text().references(Objectives, #objectivePk).nullable()();
   TextColumn get budgetFksExclude =>
       text().map(const StringListInColumnConverter()).nullable()();
+  // Set when this moves money into or out of an investment
+  TextColumn get investmentFk => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {transactionPk};
@@ -474,6 +486,31 @@ class Budgets extends Table {
   Set<Column> get primaryKey => {budgetPk};
 }
 // Server entry
+
+@DataClassName('Investment')
+class Investments extends Table {
+  TextColumn get investmentPk => text().clientDefault(() => uuid.v4())();
+  TextColumn get name => text().withLength(max: NAME_LIMIT)();
+  IntColumn get type => intEnum<InvestmentType>()();
+  // The funding account, it also sets the currency of the amounts below
+  TextColumn get walletFk =>
+      text().references(Wallets, #walletPk).withDefault(const Constant("0"))();
+  // Money put in before tracking began, has no transaction
+  RealColumn get openingAmount => real().withDefault(const Constant(0))();
+  RealColumn get currentValue => real()();
+  DateTimeColumn get valueDate =>
+      dateTime().clientDefault(() => new DateTime.now())();
+  TextColumn get note => text().withLength(max: NOTE_LIMIT)();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+  IntColumn get order => integer()();
+  DateTimeColumn get dateCreated =>
+      dateTime().clientDefault(() => new DateTime.now())();
+  DateTimeColumn get dateTimeModified =>
+      dateTime().withDefault(Constant(DateTime.now())).nullable()();
+
+  @override
+  Set<Column> get primaryKey => {investmentPk};
+}
 
 @DataClassName('AppSetting')
 class AppSettings extends Table {
@@ -672,6 +709,15 @@ class CategoryWithTotal {
 //       transactionType != TransactionSpecialType.debt;
 // }
 
+class InvestmentWithInvested {
+  const InvestmentWithInvested(
+      {required this.investment, required this.invested});
+  final Investment investment;
+  // Net money put in
+  final double invested;
+  double get gain => investment.currentValue - invested;
+}
+
 // when adding a new table, make sure to enable syncing and that
 // all relevant delete queries create delete logs
 // Modify processSyncLogs to process the update/creation and delete!
@@ -688,6 +734,7 @@ class CategoryWithTotal {
   ScannerTemplates,
   DeleteLogs,
   Objectives,
+  Investments,
 ])
 class FinanceDatabase extends _$FinanceDatabase {
   // FinanceDatabase() : super(_openConnection());
@@ -1161,6 +1208,24 @@ class FinanceDatabase extends _$FinanceDatabase {
               } catch (e) {
                 print(
                     "Migration Error: Error creating column objectives.type " +
+                        e.toString());
+              }
+            },
+            from46To47: (m, schema) async {
+              // Try and catch, a newer backup may have been imported on an older
+              // app version, in which case these already exist
+              try {
+                await m.createTable(schema.investments);
+              } catch (e) {
+                print("Migration Error: Error creating table investments " +
+                    e.toString());
+              }
+              try {
+                await m.addColumn(
+                    schema.transactions, schema.transactions.investmentFk);
+              } catch (e) {
+                print(
+                    "Migration Error: Error creating column transactions.investmentFk " +
                         e.toString());
               }
             },
@@ -2575,6 +2640,14 @@ class FinanceDatabase extends _$FinanceDatabase {
         .get();
   }
 
+  Future<List<Investment>> getAllNewInvestments(DateTime lastSynced) {
+    return (select(investments)
+          ..where((tbl) =>
+              tbl.dateTimeModified.isBiggerOrEqualValue(lastSynced) |
+              tbl.dateTimeModified.isNull()))
+        .get();
+  }
+
   Future<List<ScannerTemplate>> getAllNewScannerTemplates(DateTime lastSynced) {
     return (select(scannerTemplates)
           ..where((tbl) =>
@@ -2748,6 +2821,164 @@ class FinanceDatabase extends _$FinanceDatabase {
 
     return into(wallets)
         .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+  }
+
+  Stream<List<Investment>> watchAllInvestments({bool includeArchived = false}) {
+    return (select(investments)
+          ..where((i) => includeArchived
+              ? Constant(true)
+              : i.archived.equals(false))
+          ..orderBy([(i) => OrderingTerm.asc(i.order)]))
+        .watch();
+  }
+
+  // null once it has been deleted
+  Stream<Investment?> watchInvestment(String investmentPk) {
+    return (select(investments)
+          ..where((i) => i.investmentPk.equals(investmentPk)))
+        .watchSingleOrNull();
+  }
+
+  Stream<List<InvestmentWithInvested>> watchInvestmentsWithInvested() {
+    final total =
+        transactions.amount.sum(filter: transactions.paid.equals(true));
+    final query = select(investments).join([
+      leftOuterJoin(transactions,
+          transactions.investmentFk.equalsExp(investments.investmentPk)),
+    ])
+      ..addColumns([total])
+      ..groupBy([investments.investmentPk])
+      ..orderBy([
+        OrderingTerm.asc(investments.order),
+        OrderingTerm.asc(investments.dateCreated),
+      ]);
+    return query.map((row) {
+      final Investment investment = row.readTable(investments);
+      return InvestmentWithInvested(
+        investment: investment,
+        invested: investment.openingAmount - (row.read(total) ?? 0),
+      );
+    }).watch();
+  }
+
+  Stream<List<Transaction>> watchTransactionsOfInvestment(String investmentPk) {
+    return (select(transactions)
+          ..where((t) => t.investmentFk.equals(investmentPk))
+          ..orderBy([(t) => OrderingTerm.desc(t.dateCreated)]))
+        .watch();
+  }
+
+  // Positive amounts put money in, negative amounts take it out
+  // The amount is in the currency of the funding account
+  Future<void> changeInvestmentAmount(String investmentPk, double amount,
+      {DateTime? dateTime}) async {
+    await initializeBalanceCorrectionCategory();
+    await transaction(() async {
+      final Investment investment = await getInvestmentInstance(investmentPk);
+      await createOrUpdateTransaction(
+        insert: true,
+        Transaction(
+          transactionPk: "-1",
+          name: investment.name,
+          amount: -amount,
+          note: "",
+          categoryFk: "0",
+          walletFk: investment.walletFk,
+          dateCreated: dateTime ?? DateTime.now(),
+          income: amount < 0,
+          paid: true,
+          skipPaid: false,
+          investmentFk: investmentPk,
+        ),
+      );
+      final double value = investment.currentValue + amount;
+      await createOrUpdateInvestment(
+          investment.copyWith(currentValue: value < 0 ? 0 : value));
+    });
+  }
+
+  Future<Investment> getInvestmentInstance(String investmentPk) {
+    return (select(investments)
+          ..where((i) => i.investmentPk.equals(investmentPk)))
+        .getSingle();
+  }
+
+  Future<int> createOrUpdateInvestment(Investment investment,
+      {DateTime? customDateTimeModified, bool insert = false}) {
+    investment = investment.copyWith(
+      name: investment.name.trim(),
+      dateTimeModified: Value(customDateTimeModified ?? DateTime.now()),
+    );
+    InvestmentsCompanion companionToInsert = investment.toCompanion(true);
+
+    if (insert) {
+      // Let the primary key be generated
+      companionToInsert =
+          companionToInsert.copyWith(investmentPk: Value.absent());
+    }
+
+    return into(investments)
+        .insert(companionToInsert, mode: InsertMode.insertOrReplace);
+  }
+
+  // Either deletes the linked transactions too, or keeps them without the link
+  Future<void> deleteInvestment(String investmentPk,
+      {required bool deleteLinkedTransactions}) async {
+    List<Transaction> linked = await (select(transactions)
+          ..where((t) => t.investmentFk.equals(investmentPk)))
+        .get();
+    if (deleteLinkedTransactions) {
+      if (linked.isNotEmpty)
+        await deleteTransactions(
+            linked.map((t) => t.transactionPk).toList());
+    } else {
+      await updateBatchTransactionsOnly([
+        for (Transaction transaction in linked)
+          transaction.copyWith(
+            investmentFk: Value(null),
+            dateTimeModified: Value(DateTime.now()),
+          )
+      ]);
+    }
+    await createDeleteLog(DeleteLogType.Investment, investmentPk);
+    await (delete(investments)
+          ..where((i) => i.investmentPk.equals(investmentPk)))
+        .go();
+  }
+
+  Future<List<Investment>> getInvestmentsOfWallet(String walletPk) {
+    return (select(investments)..where((i) => i.walletFk.equals(walletPk)))
+        .get();
+  }
+
+  // Amounts are converted by the given ratio when the currency changes
+  Future<void> moveWalletInvestments(String walletPk, String toWalletPk,
+      {double amountRatio = 1}) async {
+    for (Investment investment in await getInvestmentsOfWallet(walletPk)) {
+      await createOrUpdateInvestment(investment.copyWith(
+        walletFk: toWalletPk,
+        openingAmount: investment.openingAmount * amountRatio,
+        currentValue: investment.currentValue * amountRatio,
+      ));
+    }
+  }
+
+  // Net money put in, in the currency of the funding account
+  // Money put in is a negative transaction on that account, so it is subtracted
+  Stream<double> watchInvestedAmount(String investmentPk) {
+    final total =
+        transactions.amount.sum(filter: transactions.paid.equals(true));
+    final query = select(investments).join([
+      leftOuterJoin(transactions,
+          transactions.investmentFk.equalsExp(investments.investmentPk)),
+    ])
+      ..where(investments.investmentPk.equals(investmentPk))
+      ..addColumns([total])
+      ..groupBy([investments.investmentPk]);
+    return query
+        .map((row) =>
+            row.readTable(investments).openingAmount - (row.read(total) ?? 0))
+        .watchSingle();
   }
 
   //create or update a new objective
@@ -3697,6 +3928,15 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
+        } else if (syncLog.deleteLogType == DeleteLogType.Investment) {
+          batch.deleteWhere(
+            investments,
+            (tbl) =>
+                tbl.investmentPk.equals(syncLog.pk) &
+                tbl.dateTimeModified.isSmallerThanValue(
+                  syncLog.transactionDateTime ?? DateTime.now(),
+                ),
+          );
         } else if (syncLog.updateLogType == UpdateLogType.TransactionWallet) {
           batch.update(
             wallets,
@@ -3793,6 +4033,18 @@ class FinanceDatabase extends _$FinanceDatabase {
                 ),
           );
           batch.insert(objectives, syncLog.itemToUpdate,
+              mode: InsertMode.insertOrReplace);
+        } else if (syncLog.updateLogType == UpdateLogType.Investment) {
+          batch.update(
+            investments,
+            syncLog.itemToUpdate,
+            where: (tbl) =>
+                tbl.investmentPk.equals(syncLog.pk) &
+                tbl.dateTimeModified.isSmallerThanValue(
+                  syncLog.transactionDateTime ?? DateTime.now(),
+                ),
+          );
+          batch.insert(investments, syncLog.itemToUpdate,
               mode: InsertMode.insertOrReplace);
         }
       }
@@ -5073,6 +5325,10 @@ class FinanceDatabase extends _$FinanceDatabase {
       setPrimaryWallet("0");
     }
     await database.deleteWalletsTransactions(walletPk);
+    for (Investment investment in await getInvestmentsOfWallet(walletPk)) {
+      await deleteInvestment(investment.investmentPk,
+          deleteLinkedTransactions: false);
+    }
     await database.shiftWallets(-1, order);
     await createDeleteLog(DeleteLogType.TransactionWallet, walletPk);
     await (delete(wallets)..where((w) => w.walletPk.equals(walletPk))).go();
@@ -5093,6 +5349,8 @@ class FinanceDatabase extends _$FinanceDatabase {
         .createOrUpdateWallet(sourceWallet.copyWith(walletPk: "0")); // "0"
     // Force move transactions over from old to new "0"
     await database.transferTransactionsOnly(sourceWallet.walletPk, "0");
+    // Must happen before the old wallet is deleted, which deletes its investments
+    await database.moveWalletInvestments(sourceWallet.walletPk, "0");
     // Delete the duplicate, the old
     await database.deleteWallet(sourceWallet.walletPk, sourceWallet.order);
     await database.fixOrderWallets();
@@ -5110,6 +5368,13 @@ class FinanceDatabase extends _$FinanceDatabase {
                 return tbl.walletFk.equals(walletPk!);
               }))
             .get());
+    // Investment transactions stay on the funding account, unless the whole
+    // account and its investments are being moved
+    if (transactionsToMove != null) {
+      transactionsForMove = transactionsForMove
+          .where((t) => t.investmentFk == null)
+          .toList();
+    }
     List<Transaction> allTransactionsToUpdate = [];
     for (Transaction transaction in transactionsForMove) {
       allTransactionsToUpdate.add(transaction.copyWith(
@@ -5124,6 +5389,16 @@ class FinanceDatabase extends _$FinanceDatabase {
       ));
     }
     await updateBatchTransactionsOnly(allTransactionsToUpdate);
+    if (transactionsToMove == null) {
+      await moveWalletInvestments(
+        walletPk!,
+        toWalletPk,
+        amountRatio: amountRatioFromToCurrency(
+                allWallets.indexedByPk[walletPk]?.currency ?? "usd",
+                allWallets.indexedByPk[toWalletPk]?.currency ?? "usd") ??
+            1,
+      );
+    }
     return true;
   }
 
@@ -5236,6 +5511,9 @@ class FinanceDatabase extends _$FinanceDatabase {
   Future moveTransactionsToCategory(List<Transaction> transactionsToMove,
       String categoryPk, String? subCategoryPk, bool clearSubcategory) async {
     List<Transaction> allTransactionsToUpdate = [];
+    // Investment transactions keep the balance correction category
+    transactionsToMove =
+        transactionsToMove.where((t) => t.investmentFk == null).toList();
     if (clearSubcategory == false && subCategoryPk == null) {
       List<String> subCategories =
           (await database.getAllSubCategoriesOfMainCategory(categoryPk))
@@ -6764,6 +7042,72 @@ class FinanceDatabase extends _$FinanceDatabase {
     return totalTotalWithCountStream(mergedStreams);
   }
 
+  // Current value of investments in the primary currency
+  // A null walletPks includes every funding account
+  Stream<double> watchTotalOfInvestments(
+      {required AllWallets allWallets, List<String>? walletPks}) {
+    return watchAllInvestments().map((list) {
+      double total = 0;
+      for (Investment investment in list) {
+        if (walletPks != null && !walletPks.contains(investment.walletFk))
+          continue;
+        total += investment.currentValue *
+            amountRatioToPrimaryCurrency(allWallets,
+                allWallets.indexedByPk[investment.walletFk]?.currency);
+      }
+      return total;
+    });
+  }
+
+  // Account balances plus investments, the count is of transactions only
+  // Past values of investments are not stored, so a period other than all time
+  // only shows the transactions of that period
+  Stream<TotalWithCount?> watchNetWorth(
+      {required AllWallets allWallets, List<String>? walletPks}) {
+    final Stream<TotalWithCount?> cash = watchTotalWithCountOfWallet(
+      isIncome: null,
+      allWallets: allWallets,
+      followCustomPeriodCycle: true,
+      cycleSettingsExtension: "NetWorth",
+      searchFilters: SearchFilters(walletPks: walletPks ?? []),
+    );
+    if ((appStateSettings["selectedPeriodCycleTypeNetWorth"] ?? 0) !=
+        CycleType.allTime.index) return cash;
+
+    // Not StreamZip, either side can change without the other
+    TotalWithCount? latestCash;
+    double? latestInvestments;
+    final List<StreamSubscription> subscriptions = [];
+    late final StreamController<TotalWithCount?> controller;
+    void emit() {
+      if (latestCash == null || latestInvestments == null) return;
+      controller.add(TotalWithCount(
+          total: latestCash!.total + latestInvestments!,
+          count: latestCash!.count));
+    }
+
+    controller = StreamController<TotalWithCount?>(
+      onListen: () {
+        subscriptions.add(cash.listen((value) {
+          latestCash = value;
+          emit();
+        }, onError: controller.addError));
+        subscriptions.add(watchTotalOfInvestments(
+                allWallets: allWallets, walletPks: walletPks)
+            .listen((value) {
+          latestInvestments = value;
+          emit();
+        }, onError: controller.addError));
+      },
+      onCancel: () async {
+        for (StreamSubscription subscription in subscriptions) {
+          await subscription.cancel();
+        }
+      },
+    );
+    return controller.stream;
+  }
+
   Stream<double?> watchTotalOfWalletNoConversion(
     String walletPk, {
     bool? isIncome = null,
@@ -7470,6 +7814,8 @@ class FinanceDatabase extends _$FinanceDatabase {
   // Is not the current balance transaction
   Future<Transaction?> getCloselyRelatedBalanceCorrectionTransaction(
       Transaction originalBalanceCorrection) async {
+    // Investment transactions have no other side
+    if (originalBalanceCorrection.investmentFk != null) return null;
     bool isOtherIncome = !originalBalanceCorrection.income;
     DateTime otherDateTime = originalBalanceCorrection.dateCreated;
     try {
@@ -7490,6 +7836,7 @@ class FinanceDatabase extends _$FinanceDatabase {
                 ..where(
                   (t) =>
                       t.categoryFk.equals("0") &
+                      t.investmentFk.isNull() &
                       evaluateIfNull(
                         t.type
                             .equals(originalBalanceCorrection.type?.index ?? 0),

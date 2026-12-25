@@ -8,6 +8,7 @@ import 'package:budget/pages/creditDebtTransactionsPage.dart';
 import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/editObjectivesPage.dart';
 import 'package:budget/pages/homePage/homePageNetWorth.dart';
+import 'package:budget/pages/investmentsPage.dart';
 import 'package:budget/pages/objectivesListPage.dart';
 import 'package:budget/pages/premiumPage.dart';
 import 'package:budget/pages/transactionsListPage.dart';
@@ -249,6 +250,14 @@ class MorePages extends StatelessWidget {
                   key: settingsGoogleAccountLoginButtonKey,
                 )),
             ],
+          ),
+          SettingsContainerOpenPage(
+            openPage: InvestmentsPage(),
+            title: "investments".tr(),
+            icon: appStateSettings["outlinedIcons"]
+                ? Icons.trending_up_outlined
+                : Icons.trending_up_rounded,
+            isOutlined: true,
           ),
           if (hasSideNavigation == false)
             Row(
