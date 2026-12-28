@@ -27,7 +27,7 @@ import 'package:budget/pages/activityPage.dart';
 import 'package:flutter/material.dart' show RangeValues;
 part 'tables.g.dart';
 
-int schemaVersionGlobal = 47;
+int schemaVersionGlobal = 48;
 
 // To update and migrate the database, check the README
 
@@ -346,6 +346,8 @@ class Transactions extends Table {
       text().map(const StringListInColumnConverter()).nullable()();
   // Set when this moves money into or out of an investment
   TextColumn get investmentFk => text().nullable()();
+  // Fund units bought or sold, always positive, the amount gives the direction
+  RealColumn get investmentUnits => real().nullable()();
 
   @override
   Set<Column> get primaryKey => {transactionPk};
@@ -498,6 +500,10 @@ class Investments extends Table {
   // Money put in before tracking began, has no transaction
   RealColumn get openingAmount => real().withDefault(const Constant(0))();
   RealColumn get currentValue => real()();
+  // AMFI scheme code, null when the value is entered by hand
+  TextColumn get priceCode => text().nullable()();
+  // Units held before tracking began
+  RealColumn get openingUnits => real().withDefault(const Constant(0))();
   DateTimeColumn get valueDate =>
       dateTime().clientDefault(() => new DateTime.now())();
   TextColumn get note => text().withLength(max: NOTE_LIMIT)();
@@ -510,6 +516,18 @@ class Investments extends Table {
 
   @override
   Set<Column> get primaryKey => {investmentPk};
+}
+
+// A local cache of the latest prices, not synced: each device fetches its own
+@DataClassName('SecurityPrice')
+class SecurityPrices extends Table {
+  TextColumn get priceCode => text()();
+  TextColumn get name => text()();
+  RealColumn get price => real()();
+  DateTimeColumn get priceDate => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {priceCode};
 }
 
 @DataClassName('AppSetting')
@@ -710,12 +728,22 @@ class CategoryWithTotal {
 // }
 
 class InvestmentWithInvested {
-  const InvestmentWithInvested(
-      {required this.investment, required this.invested});
+  const InvestmentWithInvested({
+    required this.investment,
+    required this.invested,
+    required this.value,
+    this.units = 0,
+    this.price,
+  });
   final Investment investment;
   // Net money put in
   final double invested;
-  double get gain => investment.currentValue - invested;
+  // In the currency of the funding account
+  final double value;
+  final double units;
+  // Null when valued by hand or no price has been fetched yet
+  final SecurityPrice? price;
+  double get gain => value - invested;
 }
 
 // when adding a new table, make sure to enable syncing and that
@@ -735,6 +763,7 @@ class InvestmentWithInvested {
   DeleteLogs,
   Objectives,
   Investments,
+  SecurityPrices,
 ])
 class FinanceDatabase extends _$FinanceDatabase {
   // FinanceDatabase() : super(_openConnection());
@@ -1228,6 +1257,24 @@ class FinanceDatabase extends _$FinanceDatabase {
                     "Migration Error: Error creating column transactions.investmentFk " +
                         e.toString());
               }
+            },
+            from47To48: (m, schema) async {
+              // Each on its own, a newer backup may already have some of these
+              Future<void> attempt(Future<void> Function() change) async {
+                try {
+                  await change();
+                } catch (e) {
+                  print("Migration Error: 47 to 48 " + e.toString());
+                }
+              }
+
+              await attempt(() => m.createTable(schema.securityPrices));
+              await attempt(() =>
+                  m.addColumn(schema.investments, schema.investments.priceCode));
+              await attempt(() => m.addColumn(
+                  schema.investments, schema.investments.openingUnits));
+              await attempt(() => m.addColumn(
+                  schema.transactions, schema.transactions.investmentUnits));
             },
           ),
         );
@@ -2840,13 +2887,20 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   Stream<List<InvestmentWithInvested>> watchInvestmentsWithInvested() {
-    final total =
-        transactions.amount.sum(filter: transactions.paid.equals(true));
+    final paid = transactions.paid.equals(true);
+    final total = transactions.amount.sum(filter: paid);
+    final bought = transactions.investmentUnits
+        .sum(filter: paid & transactions.amount.isSmallerThanValue(0));
+    final sold = transactions.investmentUnits
+        .sum(filter: paid & transactions.amount.isBiggerThanValue(0));
     final query = select(investments).join([
       leftOuterJoin(transactions,
           transactions.investmentFk.equalsExp(investments.investmentPk)),
+      leftOuterJoin(securityPrices,
+          securityPrices.priceCode.equalsExp(investments.priceCode)),
+      leftOuterJoin(wallets, wallets.walletPk.equalsExp(investments.walletFk)),
     ])
-      ..addColumns([total])
+      ..addColumns([total, bought, sold])
       ..groupBy([investments.investmentPk])
       ..orderBy([
         OrderingTerm.asc(investments.order),
@@ -2854,11 +2908,38 @@ class FinanceDatabase extends _$FinanceDatabase {
       ]);
     return query.map((row) {
       final Investment investment = row.readTable(investments);
+      final SecurityPrice? price = row.readTableOrNull(securityPrices);
+      final double units = investment.openingUnits +
+          (row.read(bought) ?? 0) -
+          (row.read(sold) ?? 0);
+      double value = investment.currentValue;
+      if (price != null) {
+        // Prices are in rupees
+        final String? currency = row.readTableOrNull(wallets)?.currency;
+        value = units *
+            price.price *
+            (currency == null
+                ? 1
+                : amountRatioFromToCurrency("inr", currency) ?? 1);
+      }
       return InvestmentWithInvested(
         investment: investment,
         invested: investment.openingAmount - (row.read(total) ?? 0),
+        value: value,
+        units: units,
+        price: price,
       );
     }).watch();
+  }
+
+  Future<InvestmentWithInvested> getInvestmentWithInvested(
+      String investmentPk) async {
+    return (await watchInvestmentsWithInvested().first).firstWhere(
+        (item) => item.investment.investmentPk == investmentPk);
+  }
+
+  Future<void> createOrUpdateSecurityPrice(SecurityPrice price) {
+    return into(securityPrices).insertOnConflictUpdate(price);
   }
 
   Stream<List<Transaction>> watchTransactionsOfInvestment(String investmentPk) {
@@ -2870,8 +2951,9 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   // Positive amounts put money in, negative amounts take it out
   // The amount is in the currency of the funding account
+  // Priced funds also need the units bought or sold, their value comes from them
   Future<void> changeInvestmentAmount(String investmentPk, double amount,
-      {DateTime? dateTime}) async {
+      {DateTime? dateTime, double? units}) async {
     await initializeBalanceCorrectionCategory();
     await transaction(() async {
       final Investment investment = await getInvestmentInstance(investmentPk);
@@ -2889,8 +2971,10 @@ class FinanceDatabase extends _$FinanceDatabase {
           paid: true,
           skipPaid: false,
           investmentFk: investmentPk,
+          investmentUnits: units?.abs(),
         ),
       );
+      if (investment.priceCode != null) return;
       final double value = investment.currentValue + amount;
       await createOrUpdateInvestment(
           investment.copyWith(currentValue: value < 0 ? 0 : value));
@@ -7046,12 +7130,14 @@ class FinanceDatabase extends _$FinanceDatabase {
   // A null walletPks includes every funding account
   Stream<double> watchTotalOfInvestments(
       {required AllWallets allWallets, List<String>? walletPks}) {
-    return watchAllInvestments().map((list) {
+    return watchInvestmentsWithInvested().map((list) {
       double total = 0;
-      for (Investment investment in list) {
+      for (InvestmentWithInvested item in list) {
+        final Investment investment = item.investment;
+        if (investment.archived) continue;
         if (walletPks != null && !walletPks.contains(investment.walletFk))
           continue;
-        total += investment.currentValue *
+        total += item.value *
             amountRatioToPrimaryCurrency(allWallets,
                 allWallets.indexedByPk[investment.walletFk]?.currency);
       }

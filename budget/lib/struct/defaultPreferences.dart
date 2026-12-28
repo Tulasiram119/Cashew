@@ -54,6 +54,7 @@ Future<Map<String, dynamic>> getDefaultPreferences() async {
     "showAllSpendingSummary": false,
     "showAllSpendingSummaryFullScreen": false,
     "showNetWorth": false,
+    "lastFundPriceFetch": "",
     "showNetWorthFullScreen": false,
     "showOverdueUpcoming": false,
     "showOverdueUpcomingFullScreen": true,

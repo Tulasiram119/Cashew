@@ -103,6 +103,18 @@
     "investment-transaction-locked": "The account and category of an investment transaction cannot be changed",
     "delete-account-investments-warning": "Investments funded by this account will be deleted too.",
     "withdraw-more-than-value": "This is more than the current value. The value will be set to zero.",
-    "investment-name-required": "Enter a name"
+    "investment-name-required": "Enter a name",
+    "price-outdated": "outdated",
+    "units": "Units",
+    "units-held": "Units held",
+    "enter-valid-units": "Enter a valid number of units",
+    "find-fund": "Find fund",
+    "search-fund": "Search by fund name",
+    "fund": "Fund",
+    "fund-prices-failed": "Could not get fund prices. Tap to try again when online.",
+    "value-by-hand": "Enter value by hand instead",
+    "nav": "NAV",
+    "no-price-yet": "Not fetched yet",
+    "refresh-price": "Refresh price"
   }
 }

@@ -5,6 +5,7 @@ import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/editWalletsPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/fundPrices.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/fab.dart';
@@ -152,8 +153,168 @@ String gainText(BuildContext context, InvestmentWithInvested item) {
   return text;
 }
 
-class InvestmentsPage extends StatelessWidget {
+String unitsText(double units) =>
+    units.toStringAsFixed(4).replaceFirst(RegExp(r"\.?0+$"), "");
+
+// Price of one unit in the currency of the funding account, prices are in rupees
+double unitPrice(BuildContext context, SecurityPrice price, String walletFk) {
+  final String? currency = Provider.of<AllWallets>(context, listen: false)
+      .indexedByPk[walletFk]
+      ?.currency;
+  if (currency == null) return price.price;
+  return price.price * (amountRatioFromToCurrency("inr", currency) ?? 1);
+}
+
+String navText(SecurityPrice price) {
+  String text = "\u20b9" +
+      unitsText(price.price) +
+      " \u00b7 " +
+      getWordedDateShortMore(price.priceDate, includeYear: true);
+  if (DateTime.now().difference(price.priceDate).inDays > 7)
+    text += " \u00b7 " + "price-outdated".tr();
+  return text;
+}
+
+// Units need more decimals than money, so not the amount keypad
+Future<void> enterUnits(
+  BuildContext context, {
+  required double initialUnits,
+  required Function(double units) onSelected,
+}) async {
+  String text = initialUnits == 0 ? "" : unitsText(initialUnits);
+  void submit() {
+    final double? units = double.tryParse(text.trim().replaceAll(",", ""));
+    if (units == null || units < 0 || !units.isFinite) {
+      openSnackbar(SnackbarMessage(title: "enter-valid-units".tr()));
+      return;
+    }
+    popRoute(context);
+    onSelected(units);
+  }
+
+  await openBottomSheet(
+    context,
+    popupWithKeyboard: true,
+    PopupFramework(
+      title: "units".tr(),
+      child: Column(
+        children: [
+          TextInput(
+            labelText: "units".tr(),
+            initialValue: text,
+            autoFocus: true,
+            keyboardType: TextInputType.numberWithOptions(decimal: true),
+            padding: EdgeInsetsDirectional.zero,
+            onChanged: (value) => text = value,
+            onSubmitted: (_) => submit(),
+          ),
+          SizedBox(height: 12),
+          Button(label: "set-amount".tr(), onTap: submit),
+        ],
+      ),
+    ),
+  );
+}
+
+class FundSearchPage extends StatefulWidget {
+  const FundSearchPage({required this.onSelected, super.key});
+  final Function(FundPrice fund) onSelected;
+
+  @override
+  State<FundSearchPage> createState() => _FundSearchPageState();
+}
+
+class _FundSearchPageState extends State<FundSearchPage> {
+  late Future<List<FundPrice>> funds = downloadFundPrices();
+  String search = "";
+
+  // Every word has to appear, in any order
+  List<FundPrice> matches(List<FundPrice> all) {
+    final List<String> words =
+        search.toLowerCase().split(" ").where((w) => w != "").toList();
+    if (words.isEmpty) return [];
+    return all
+        .where((fund) {
+          final String name = fund.name.toLowerCase();
+          return words.every((word) => name.contains(word));
+        })
+        .take(50)
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PageFramework(
+      title: "find-fund".tr(),
+      dragDownToDismiss: true,
+      listWidgets: [
+        TextInput(
+          labelText: "search-fund".tr(),
+          autoFocus: true,
+          onChanged: (value) => setState(() => search = value),
+        ),
+        SizedBox(height: 5),
+        FutureBuilder<List<FundPrice>>(
+          future: funds,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return InvestmentCard(
+                onTap: () => setState(() {
+                  funds = downloadFundPrices(force: true);
+                }),
+                child: TextFont(
+                    text: "fund-prices-failed".tr(), fontSize: 16, maxLines: 5),
+              );
+            }
+            if (snapshot.data == null) {
+              return Padding(
+                padding: const EdgeInsetsDirectional.all(30),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            return Column(
+              children: [
+                for (FundPrice fund in matches(snapshot.data!))
+                  InvestmentCard(
+                    onTap: () {
+                      popRoute(context);
+                      widget.onSelected(fund);
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextFont(text: fund.name, fontSize: 15, maxLines: 4),
+                        TextFont(
+                          text: "\u20b9" + unitsText(fund.price),
+                          fontSize: 13,
+                          textColor: getColor(context, "textLight"),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        SizedBox(height: 30),
+      ],
+    );
+  }
+}
+
+class InvestmentsPage extends StatefulWidget {
   const InvestmentsPage({super.key});
+
+  @override
+  State<InvestmentsPage> createState() => _InvestmentsPageState();
+}
+
+class _InvestmentsPageState extends State<InvestmentsPage> {
+  @override
+  void initState() {
+    super.initState();
+    refreshFundPrices();
+  }
 
   Widget investmentEntry(BuildContext context, InvestmentWithInvested item) {
     return InvestmentCard(
@@ -164,8 +325,8 @@ class InvestmentsPage extends StatelessWidget {
         children: [
           InvestmentFigure(
             label: item.investment.name,
-            value: investmentMoney(context, item.investment.currentValue,
-                item.investment.walletFk),
+            value:
+                investmentMoney(context, item.value, item.investment.walletFk),
           ),
           Row(
             children: [
@@ -219,7 +380,7 @@ class InvestmentsPage extends StatelessWidget {
             for (InvestmentWithInvested item in active) {
               final double ratio = amountRatioToPrimaryCurrency(allWallets,
                   allWallets.indexedByPk[item.investment.walletFk]?.currency);
-              totalValue += item.investment.currentValue * ratio;
+              totalValue += item.value * ratio;
               totalGain += item.gain * ratio;
             }
 
@@ -279,8 +440,16 @@ class _AddInvestmentPageState extends State<AddInvestmentPage> {
   late double openingAmount = widget.investment?.openingAmount ?? 0;
   late double currentValue = widget.investment?.currentValue ?? 0;
   late bool archived = widget.investment?.archived ?? false;
+  late String? priceCode = widget.investment?.priceCode;
+  // All units held, including those from linked transactions
+  late double units = widget.investment?.openingUnits ?? 0;
+  double trackedUnits = 0;
+  SecurityPrice? price;
+  FundPrice? pickedFund;
   bool hasTransactions = false;
   bool saving = false;
+
+  bool get isPriced => type == InvestmentType.mutualFund && priceCode != null;
 
   @override
   void initState() {
@@ -292,6 +461,17 @@ class _AddInvestmentPageState extends State<AddInvestmentPage> {
           .then((linked) {
         if (mounted) setState(() => hasTransactions = linked.isNotEmpty);
       });
+      database
+          .getInvestmentWithInvested(widget.investment!.investmentPk)
+          .then((item) {
+        if (!mounted) return;
+        setState(() {
+          trackedUnits = item.units - item.investment.openingUnits;
+          units = item.units;
+          price = item.price;
+          currentValue = item.value;
+        });
+      });
     }
   }
 
@@ -302,6 +482,7 @@ class _AddInvestmentPageState extends State<AddInvestmentPage> {
     }
     if (saving) return;
     saving = true;
+    if (isPriced && pickedFund != null) await saveFundPrice(pickedFund!);
     final Investment? existing = widget.investment;
     final DateTime now = DateTime.now();
     final int order = existing?.order ??
@@ -316,6 +497,8 @@ class _AddInvestmentPageState extends State<AddInvestmentPage> {
         walletFk: walletFk,
         openingAmount: openingAmount,
         currentValue: currentValue,
+        priceCode: isPriced ? priceCode : null,
+        openingUnits: isPriced ? units - trackedUnits : 0,
         valueDate: existing != null && existing.currentValue == currentValue
             ? existing.valueDate
             : now,
@@ -331,7 +514,20 @@ class _AddInvestmentPageState extends State<AddInvestmentPage> {
   Widget option(String label, String value, VoidCallback onTap) {
     return InvestmentCard(
       onTap: onTap,
-      child: InvestmentFigure(label: label, value: value),
+      // A fund name is too long to sit beside its label
+      child: value.length > 24
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextFont(text: label, fontSize: 14),
+                TextFont(
+                    text: value,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    maxLines: 4),
+              ],
+            )
+          : InvestmentFigure(label: label, value: value),
     );
   }
 
@@ -345,6 +541,7 @@ class _AddInvestmentPageState extends State<AddInvestmentPage> {
       dragDownToDismiss: true,
       listWidgets: [
         TextInput(
+          key: ValueKey(priceCode),
           labelText: "investment-name".tr(),
           initialValue: name,
           onChanged: (value) => name = value,
@@ -394,16 +591,56 @@ class _AddInvestmentPageState extends State<AddInvestmentPage> {
             }),
           );
         }),
-        option("current-value".tr(),
-            investmentMoney(context, currentValue, walletFk), () {
-          selectInvestmentAmount(
-            context,
-            title: "current-value".tr(),
-            walletFk: walletFk,
-            initialAmount: currentValue,
-            onSelected: (amount) => setState(() => currentValue = amount),
-          );
-        }),
+        if (type == InvestmentType.mutualFund)
+          option(
+              "fund".tr(),
+              priceCode == null
+                  ? "find-fund".tr()
+                  : (price?.name ?? priceCode!), () {
+            pushRoute(
+              context,
+              FundSearchPage(
+                onSelected: (fund) => setState(() {
+                  priceCode = fund.code;
+                  pickedFund = fund;
+                  price = SecurityPrice(
+                    priceCode: fund.code,
+                    name: fund.name,
+                    price: fund.price,
+                    priceDate: fund.date,
+                  );
+                  if (name.trim() == "") name = fund.name;
+                }),
+              ),
+            );
+          }),
+        if (isPriced) ...[
+          option("units-held".tr(), unitsText(units), () {
+            enterUnits(context,
+                initialUnits: units,
+                onSelected: (value) => setState(() => units = value));
+          }),
+          option("value-by-hand".tr(), "", () {
+            setState(() {
+              // Keep what it was last worth
+              if (price != null)
+                currentValue = units * unitPrice(context, price!, walletFk);
+              priceCode = null;
+              pickedFund = null;
+              price = null;
+            });
+          }),
+        ] else
+          option("current-value".tr(),
+              investmentMoney(context, currentValue, walletFk), () {
+            selectInvestmentAmount(
+              context,
+              title: "current-value".tr(),
+              walletFk: walletFk,
+              initialAmount: currentValue,
+              onSelected: (amount) => setState(() => currentValue = amount),
+            );
+          }),
         TextInput(
           labelText: "note".tr(),
           initialValue: note,
@@ -430,8 +667,9 @@ class InvestmentPage extends StatelessWidget {
   const InvestmentPage({required this.investmentPk, super.key});
   final String investmentPk;
 
-  Future<void> changeAmount(BuildContext context, Investment investment,
+  Future<void> changeAmount(BuildContext context, InvestmentWithInvested item,
       {required bool withdraw}) async {
+    final Investment investment = item.investment;
     await selectInvestmentAmount(
       context,
       title: withdraw ? "withdraw-investment".tr() : "invest".tr(),
@@ -440,6 +678,26 @@ class InvestmentPage extends StatelessWidget {
       allowZero: false,
       onSelected: (amount) async {
         if (amount == 0) return;
+        if (investment.priceCode != null) {
+          // An estimate, the fund statement has the exact number
+          final double perUnit = item.price == null
+              ? 0
+              : unitPrice(context, item.price!, investment.walletFk);
+          await enterUnits(
+            context,
+            initialUnits: perUnit > 0 ? amount / perUnit : 0,
+            onSelected: (units) async {
+              if (units == 0 || (withdraw && units > item.units + 0.00005)) {
+                openSnackbar(SnackbarMessage(title: "enter-valid-units".tr()));
+                return;
+              }
+              await database.changeInvestmentAmount(
+                  investmentPk, withdraw ? -amount : amount,
+                  units: units);
+            },
+          );
+          return;
+        }
         if (withdraw && amount > investment.currentValue) {
           final result = await openPopup(
             context,
@@ -510,8 +768,8 @@ class InvestmentPage extends StatelessWidget {
                         children: [
                           InvestmentFigure(
                             label: "current-value".tr(),
-                            value: investmentMoney(context,
-                                investment!.currentValue, investment.walletFk),
+                            value: investmentMoney(
+                                context, item.value, investment!.walletFk),
                           ),
                           InvestmentFigure(
                             label: "net-invested".tr(),
@@ -523,11 +781,25 @@ class InvestmentPage extends StatelessWidget {
                             value: gainText(context, item),
                             color: gainColor(context, item.gain),
                           ),
-                          InvestmentFigure(
-                            label: "value-as-of".tr(),
-                            value: getWordedDateShortMore(investment.valueDate,
-                                includeYear: true),
-                          ),
+                          if (investment.priceCode != null) ...[
+                            InvestmentFigure(
+                                label: "units-held".tr(),
+                                value: unitsText(item.units)),
+                            InvestmentFigure(
+                                label: "nav".tr(),
+                                value: item.price == null
+                                    ? "no-price-yet".tr()
+                                    : navText(item.price!)),
+                            if (item.price != null)
+                              InvestmentFigure(
+                                  label: item.price!.name, value: ""),
+                          ] else
+                            InvestmentFigure(
+                              label: "value-as-of".tr(),
+                              value: getWordedDateShortMore(
+                                  investment.valueDate,
+                                  includeYear: true),
+                            ),
                           if (investment.note != "")
                             InvestmentFigure(label: investment.note, value: ""),
                         ],
@@ -543,30 +815,40 @@ class InvestmentPage extends StatelessWidget {
                         children: [
                           Button(
                             label: "invest".tr(),
-                            onTap: () => changeAmount(context, investment,
-                                withdraw: false),
+                            onTap: () =>
+                                changeAmount(context, item, withdraw: false),
                           ),
                           Button(
                             label: "withdraw-investment".tr(),
-                            onTap: () => changeAmount(context, investment,
-                                withdraw: true),
+                            onTap: () =>
+                                changeAmount(context, item, withdraw: true),
                           ),
-                          Button(
-                            label: "update-value".tr(),
-                            onTap: () => selectInvestmentAmount(
-                              context,
-                              title: "update-value".tr(),
-                              walletFk: investment.walletFk,
-                              initialAmount: investment.currentValue,
-                              onSelected: (amount) =>
-                                  database.createOrUpdateInvestment(
-                                investment.copyWith(
-                                  currentValue: amount,
-                                  valueDate: DateTime.now(),
+                          if (investment.priceCode != null)
+                            Button(
+                              label: "refresh-price".tr(),
+                              onTap: () async {
+                                if (!await refreshFundPrices(force: true))
+                                  openSnackbar(SnackbarMessage(
+                                      title: "fund-prices-failed".tr()));
+                              },
+                            )
+                          else
+                            Button(
+                              label: "update-value".tr(),
+                              onTap: () => selectInvestmentAmount(
+                                context,
+                                title: "update-value".tr(),
+                                walletFk: investment.walletFk,
+                                initialAmount: investment.currentValue,
+                                onSelected: (amount) =>
+                                    database.createOrUpdateInvestment(
+                                  investment.copyWith(
+                                    currentValue: amount,
+                                    valueDate: DateTime.now(),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
                           Button(
                             label: "edit-investment".tr(),
                             onTap: () => pushRoute(context,

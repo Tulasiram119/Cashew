@@ -1,6 +1,7 @@
 import 'package:budget/database/generatePreviewData.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
+import 'package:budget/pages/investmentsPage.dart' show unitsText;
 import 'package:budget/pages/addBudgetPage.dart';
 import 'package:budget/pages/addCategoryPage.dart';
 import 'package:budget/pages/addObjectivePage.dart';
@@ -372,6 +373,19 @@ class _AddTransactionPageState extends State<AddTransactionPage>
 
   bool get isInvestmentTransaction => widget.transaction?.investmentFk != null;
 
+  // Fund units bought or sold, the amount alone does not give them
+  late double? selectedUnits = widget.transaction?.investmentUnits;
+  late bool showUnits = selectedUnits != null;
+
+  Future<void> loadShowUnits() async {
+    if (showUnits || !isInvestmentTransaction) return;
+    final Investment? investment = await database
+        .watchInvestment(widget.transaction!.investmentFk!)
+        .first;
+    if (investment?.priceCode != null && mounted)
+      setState(() => showUnits = true);
+  }
+
   void showInvestmentLockedMessage() {
     openSnackbar(SnackbarMessage(
       title: "investment-transaction-locked".tr(),
@@ -665,6 +679,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
           widget.transaction != null ? widget.transaction!.transactionPk : "-1",
       pairedTransactionFk: widget.transaction?.pairedTransactionFk,
       investmentFk: widget.transaction?.investmentFk,
+      investmentUnits: selectedUnits,
       name: (selectedTitle ?? "").trim(),
       amount: (selectedIncome || selectedAmount == 0 //Prevent negative 0
           ? (selectedAmount ?? 0).abs()
@@ -739,6 +754,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
   @override
   void initState() {
     super.initState();
+    loadShowUnits();
     if (widget.transaction != null) {
       //We are editing a transaction
       //Fill in the information from the passed in transaction
@@ -1105,6 +1121,25 @@ class _AddTransactionPageState extends State<AddTransactionPage>
             setSelectedNoteController: setSelectedNoteController,
           ),
         ),
+        if (showUnits)
+          Padding(
+            padding:
+                const EdgeInsetsDirectional.only(start: 22, end: 22, top: 14),
+            child: TextInput(
+              labelText: "units".tr(),
+              initialValue: selectedUnits == null
+                  ? ""
+                  : unitsText(selectedUnits!),
+              keyboardType: TextInputType.numberWithOptions(decimal: true),
+              padding: EdgeInsetsDirectional.zero,
+              onChanged: (value) {
+                final double? units =
+                    double.tryParse(value.trim().replaceAll(",", ""));
+                if (units != null && units >= 0 && units.isFinite)
+                  selectedUnits = units;
+              },
+            ),
+          ),
       ],
     );
 

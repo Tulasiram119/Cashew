@@ -24,6 +24,7 @@ Investment investment({double openingAmount = 0, bool archived = false}) =>
       walletFk: "0",
       openingAmount: openingAmount,
       currentValue: 1200,
+      openingUnits: 0,
       valueDate: DateTime(2026, 1, 1),
       note: "",
       archived: archived,
@@ -271,14 +272,13 @@ void main() {
       expect(await next(), 200);
 
       // Changing only an investment still updates the total
-      await db.createOrUpdateInvestment(
-          investment().copyWith(currentValue: 1500));
+      await db
+          .createOrUpdateInvestment(investment().copyWith(currentValue: 1500));
       expect(await next(), 500);
 
       expect(
-          (await db
-                  .watchNetWorth(allWallets: allWallets, walletPks: ["second"])
-                  .first)!
+          (await db.watchNetWorth(
+                  allWallets: allWallets, walletPks: ["second"]).first)!
               .total,
           0);
 
@@ -286,15 +286,14 @@ void main() {
       await db.createOrUpdateInvestment(
           investment().copyWith(walletFk: "second", currentValue: 800));
       expect(
-          (await db
-                  .watchNetWorth(allWallets: allWallets, walletPks: ["second"])
-                  .first)!
+          (await db.watchNetWorth(
+                  allWallets: allWallets, walletPks: ["second"]).first)!
               .total,
           10);
 
       await db.createOrUpdateInvestment(investment(archived: true));
-      expect((await db.watchNetWorth(allWallets: allWallets).first)!.total,
-          -1000);
+      expect(
+          (await db.watchNetWorth(allWallets: allWallets).first)!.total, -1000);
     });
 
     test('net worth for a period shows only its transactions', () async {
@@ -308,8 +307,8 @@ void main() {
         },
       );
 
-      expect((await db.watchNetWorth(allWallets: allWallets).first)!.total,
-          -1000);
+      expect(
+          (await db.watchNetWorth(allWallets: allWallets).first)!.total, -1000);
     });
 
     test('sync carries creation, updates and deletion', () async {

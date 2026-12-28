@@ -2200,6 +2200,12 @@ class $TransactionsTable extends Transactions
   late final GeneratedColumn<String> investmentFk = GeneratedColumn<String>(
       'investment_fk', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _investmentUnitsMeta =
+      const VerificationMeta('investmentUnits');
+  @override
+  late final GeneratedColumn<double> investmentUnits = GeneratedColumn<double>(
+      'investment_units', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         transactionPk,
@@ -2233,7 +2239,8 @@ class $TransactionsTable extends Transactions
         objectiveFk,
         objectiveLoanFk,
         budgetFksExclude,
-        investmentFk
+        investmentFk,
+        investmentUnits
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2406,6 +2413,12 @@ class $TransactionsTable extends Transactions
           investmentFk.isAcceptableOrUnknown(
               data['investment_fk']!, _investmentFkMeta));
     }
+    if (data.containsKey('investment_units')) {
+      context.handle(
+          _investmentUnitsMeta,
+          investmentUnits.isAcceptableOrUnknown(
+              data['investment_units']!, _investmentUnitsMeta));
+    }
     return context;
   }
 
@@ -2489,6 +2502,8 @@ class $TransactionsTable extends Transactions
               data['${effectivePrefix}budget_fks_exclude'])),
       investmentFk: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}investment_fk']),
+      investmentUnits: attachedDatabase.typeMapping.read(
+          DriftSqlType.double, data['${effectivePrefix}investment_units']),
     );
   }
 
@@ -2555,6 +2570,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final String? objectiveLoanFk;
   final List<String>? budgetFksExclude;
   final String? investmentFk;
+  final double? investmentUnits;
   const Transaction(
       {required this.transactionPk,
       this.pairedTransactionFk,
@@ -2587,7 +2603,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       this.objectiveFk,
       this.objectiveLoanFk,
       this.budgetFksExclude,
-      this.investmentFk});
+      this.investmentFk,
+      this.investmentUnits});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2677,6 +2694,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     if (!nullToAbsent || investmentFk != null) {
       map['investment_fk'] = Variable<String>(investmentFk);
     }
+    if (!nullToAbsent || investmentUnits != null) {
+      map['investment_units'] = Variable<double>(investmentUnits);
+    }
     return map;
   }
 
@@ -2759,6 +2779,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       investmentFk: investmentFk == null && nullToAbsent
           ? const Value.absent()
           : Value(investmentFk),
+      investmentUnits: investmentUnits == null && nullToAbsent
+          ? const Value.absent()
+          : Value(investmentUnits),
     );
   }
 
@@ -2811,6 +2834,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       budgetFksExclude:
           serializer.fromJson<List<String>?>(json['budgetFksExclude']),
       investmentFk: serializer.fromJson<String?>(json['investmentFk']),
+      investmentUnits: serializer.fromJson<double?>(json['investmentUnits']),
     );
   }
   @override
@@ -2858,6 +2882,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'objectiveLoanFk': serializer.toJson<String?>(objectiveLoanFk),
       'budgetFksExclude': serializer.toJson<List<String>?>(budgetFksExclude),
       'investmentFk': serializer.toJson<String?>(investmentFk),
+      'investmentUnits': serializer.toJson<double?>(investmentUnits),
     };
   }
 
@@ -2893,7 +2918,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           Value<String?> objectiveFk = const Value.absent(),
           Value<String?> objectiveLoanFk = const Value.absent(),
           Value<List<String>?> budgetFksExclude = const Value.absent(),
-          Value<String?> investmentFk = const Value.absent()}) =>
+          Value<String?> investmentFk = const Value.absent(),
+          Value<double?> investmentUnits = const Value.absent()}) =>
       Transaction(
         transactionPk: transactionPk ?? this.transactionPk,
         pairedTransactionFk: pairedTransactionFk.present
@@ -2955,6 +2981,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
             : this.budgetFksExclude,
         investmentFk:
             investmentFk.present ? investmentFk.value : this.investmentFk,
+        investmentUnits: investmentUnits.present
+            ? investmentUnits.value
+            : this.investmentUnits,
       );
   Transaction copyWithCompanion(TransactionsCompanion data) {
     return Transaction(
@@ -3032,6 +3061,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       investmentFk: data.investmentFk.present
           ? data.investmentFk.value
           : this.investmentFk,
+      investmentUnits: data.investmentUnits.present
+          ? data.investmentUnits.value
+          : this.investmentUnits,
     );
   }
 
@@ -3072,7 +3104,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('objectiveFk: $objectiveFk, ')
           ..write('objectiveLoanFk: $objectiveLoanFk, ')
           ..write('budgetFksExclude: $budgetFksExclude, ')
-          ..write('investmentFk: $investmentFk')
+          ..write('investmentFk: $investmentFk, ')
+          ..write('investmentUnits: $investmentUnits')
           ..write(')'))
         .toString();
   }
@@ -3110,7 +3143,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
         objectiveFk,
         objectiveLoanFk,
         budgetFksExclude,
-        investmentFk
+        investmentFk,
+        investmentUnits
       ]);
   @override
   bool operator ==(Object other) =>
@@ -3150,7 +3184,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.objectiveFk == this.objectiveFk &&
           other.objectiveLoanFk == this.objectiveLoanFk &&
           other.budgetFksExclude == this.budgetFksExclude &&
-          other.investmentFk == this.investmentFk);
+          other.investmentFk == this.investmentFk &&
+          other.investmentUnits == this.investmentUnits);
 }
 
 class TransactionsCompanion extends UpdateCompanion<Transaction> {
@@ -3186,6 +3221,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<String?> objectiveLoanFk;
   final Value<List<String>?> budgetFksExclude;
   final Value<String?> investmentFk;
+  final Value<double?> investmentUnits;
   final Value<int> rowid;
   const TransactionsCompanion({
     this.transactionPk = const Value.absent(),
@@ -3220,6 +3256,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.objectiveLoanFk = const Value.absent(),
     this.budgetFksExclude = const Value.absent(),
     this.investmentFk = const Value.absent(),
+    this.investmentUnits = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TransactionsCompanion.insert({
@@ -3255,6 +3292,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.objectiveLoanFk = const Value.absent(),
     this.budgetFksExclude = const Value.absent(),
     this.investmentFk = const Value.absent(),
+    this.investmentUnits = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : name = Value(name),
         amount = Value(amount),
@@ -3293,6 +3331,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<String>? objectiveLoanFk,
     Expression<String>? budgetFksExclude,
     Expression<String>? investmentFk,
+    Expression<double>? investmentUnits,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3334,6 +3373,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (objectiveLoanFk != null) 'objective_loan_fk': objectiveLoanFk,
       if (budgetFksExclude != null) 'budget_fks_exclude': budgetFksExclude,
       if (investmentFk != null) 'investment_fk': investmentFk,
+      if (investmentUnits != null) 'investment_units': investmentUnits,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3371,6 +3411,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       Value<String?>? objectiveLoanFk,
       Value<List<String>?>? budgetFksExclude,
       Value<String?>? investmentFk,
+      Value<double?>? investmentUnits,
       Value<int>? rowid}) {
     return TransactionsCompanion(
       transactionPk: transactionPk ?? this.transactionPk,
@@ -3410,6 +3451,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       objectiveLoanFk: objectiveLoanFk ?? this.objectiveLoanFk,
       budgetFksExclude: budgetFksExclude ?? this.budgetFksExclude,
       investmentFk: investmentFk ?? this.investmentFk,
+      investmentUnits: investmentUnits ?? this.investmentUnits,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3525,6 +3567,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (investmentFk.present) {
       map['investment_fk'] = Variable<String>(investmentFk.value);
     }
+    if (investmentUnits.present) {
+      map['investment_units'] = Variable<double>(investmentUnits.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3569,6 +3614,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('objectiveLoanFk: $objectiveLoanFk, ')
           ..write('budgetFksExclude: $budgetFksExclude, ')
           ..write('investmentFk: $investmentFk, ')
+          ..write('investmentUnits: $investmentUnits, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6990,6 +7036,20 @@ class $InvestmentsTable extends Investments
   late final GeneratedColumn<double> currentValue = GeneratedColumn<double>(
       'current_value', aliasedName, false,
       type: DriftSqlType.double, requiredDuringInsert: true);
+  static const VerificationMeta _priceCodeMeta =
+      const VerificationMeta('priceCode');
+  @override
+  late final GeneratedColumn<String> priceCode = GeneratedColumn<String>(
+      'price_code', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _openingUnitsMeta =
+      const VerificationMeta('openingUnits');
+  @override
+  late final GeneratedColumn<double> openingUnits = GeneratedColumn<double>(
+      'opening_units', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
   static const VerificationMeta _valueDateMeta =
       const VerificationMeta('valueDate');
   @override
@@ -7044,6 +7104,8 @@ class $InvestmentsTable extends Investments
         walletFk,
         openingAmount,
         currentValue,
+        priceCode,
+        openingUnits,
         valueDate,
         note,
         archived,
@@ -7091,6 +7153,16 @@ class $InvestmentsTable extends Investments
               data['current_value']!, _currentValueMeta));
     } else if (isInserting) {
       context.missing(_currentValueMeta);
+    }
+    if (data.containsKey('price_code')) {
+      context.handle(_priceCodeMeta,
+          priceCode.isAcceptableOrUnknown(data['price_code']!, _priceCodeMeta));
+    }
+    if (data.containsKey('opening_units')) {
+      context.handle(
+          _openingUnitsMeta,
+          openingUnits.isAcceptableOrUnknown(
+              data['opening_units']!, _openingUnitsMeta));
     }
     if (data.containsKey('value_date')) {
       context.handle(_valueDateMeta,
@@ -7146,6 +7218,10 @@ class $InvestmentsTable extends Investments
           .read(DriftSqlType.double, data['${effectivePrefix}opening_amount'])!,
       currentValue: attachedDatabase.typeMapping
           .read(DriftSqlType.double, data['${effectivePrefix}current_value'])!,
+      priceCode: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}price_code']),
+      openingUnits: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}opening_units'])!,
       valueDate: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}value_date'])!,
       note: attachedDatabase.typeMapping
@@ -7177,6 +7253,8 @@ class Investment extends DataClass implements Insertable<Investment> {
   final String walletFk;
   final double openingAmount;
   final double currentValue;
+  final String? priceCode;
+  final double openingUnits;
   final DateTime valueDate;
   final String note;
   final bool archived;
@@ -7190,6 +7268,8 @@ class Investment extends DataClass implements Insertable<Investment> {
       required this.walletFk,
       required this.openingAmount,
       required this.currentValue,
+      this.priceCode,
+      required this.openingUnits,
       required this.valueDate,
       required this.note,
       required this.archived,
@@ -7207,6 +7287,10 @@ class Investment extends DataClass implements Insertable<Investment> {
     map['wallet_fk'] = Variable<String>(walletFk);
     map['opening_amount'] = Variable<double>(openingAmount);
     map['current_value'] = Variable<double>(currentValue);
+    if (!nullToAbsent || priceCode != null) {
+      map['price_code'] = Variable<String>(priceCode);
+    }
+    map['opening_units'] = Variable<double>(openingUnits);
     map['value_date'] = Variable<DateTime>(valueDate);
     map['note'] = Variable<String>(note);
     map['archived'] = Variable<bool>(archived);
@@ -7226,6 +7310,10 @@ class Investment extends DataClass implements Insertable<Investment> {
       walletFk: Value(walletFk),
       openingAmount: Value(openingAmount),
       currentValue: Value(currentValue),
+      priceCode: priceCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(priceCode),
+      openingUnits: Value(openingUnits),
       valueDate: Value(valueDate),
       note: Value(note),
       archived: Value(archived),
@@ -7248,6 +7336,8 @@ class Investment extends DataClass implements Insertable<Investment> {
       walletFk: serializer.fromJson<String>(json['walletFk']),
       openingAmount: serializer.fromJson<double>(json['openingAmount']),
       currentValue: serializer.fromJson<double>(json['currentValue']),
+      priceCode: serializer.fromJson<String?>(json['priceCode']),
+      openingUnits: serializer.fromJson<double>(json['openingUnits']),
       valueDate: serializer.fromJson<DateTime>(json['valueDate']),
       note: serializer.fromJson<String>(json['note']),
       archived: serializer.fromJson<bool>(json['archived']),
@@ -7268,6 +7358,8 @@ class Investment extends DataClass implements Insertable<Investment> {
       'walletFk': serializer.toJson<String>(walletFk),
       'openingAmount': serializer.toJson<double>(openingAmount),
       'currentValue': serializer.toJson<double>(currentValue),
+      'priceCode': serializer.toJson<String?>(priceCode),
+      'openingUnits': serializer.toJson<double>(openingUnits),
       'valueDate': serializer.toJson<DateTime>(valueDate),
       'note': serializer.toJson<String>(note),
       'archived': serializer.toJson<bool>(archived),
@@ -7284,6 +7376,8 @@ class Investment extends DataClass implements Insertable<Investment> {
           String? walletFk,
           double? openingAmount,
           double? currentValue,
+          Value<String?> priceCode = const Value.absent(),
+          double? openingUnits,
           DateTime? valueDate,
           String? note,
           bool? archived,
@@ -7297,6 +7391,8 @@ class Investment extends DataClass implements Insertable<Investment> {
         walletFk: walletFk ?? this.walletFk,
         openingAmount: openingAmount ?? this.openingAmount,
         currentValue: currentValue ?? this.currentValue,
+        priceCode: priceCode.present ? priceCode.value : this.priceCode,
+        openingUnits: openingUnits ?? this.openingUnits,
         valueDate: valueDate ?? this.valueDate,
         note: note ?? this.note,
         archived: archived ?? this.archived,
@@ -7320,6 +7416,10 @@ class Investment extends DataClass implements Insertable<Investment> {
       currentValue: data.currentValue.present
           ? data.currentValue.value
           : this.currentValue,
+      priceCode: data.priceCode.present ? data.priceCode.value : this.priceCode,
+      openingUnits: data.openingUnits.present
+          ? data.openingUnits.value
+          : this.openingUnits,
       valueDate: data.valueDate.present ? data.valueDate.value : this.valueDate,
       note: data.note.present ? data.note.value : this.note,
       archived: data.archived.present ? data.archived.value : this.archived,
@@ -7341,6 +7441,8 @@ class Investment extends DataClass implements Insertable<Investment> {
           ..write('walletFk: $walletFk, ')
           ..write('openingAmount: $openingAmount, ')
           ..write('currentValue: $currentValue, ')
+          ..write('priceCode: $priceCode, ')
+          ..write('openingUnits: $openingUnits, ')
           ..write('valueDate: $valueDate, ')
           ..write('note: $note, ')
           ..write('archived: $archived, ')
@@ -7359,6 +7461,8 @@ class Investment extends DataClass implements Insertable<Investment> {
       walletFk,
       openingAmount,
       currentValue,
+      priceCode,
+      openingUnits,
       valueDate,
       note,
       archived,
@@ -7375,6 +7479,8 @@ class Investment extends DataClass implements Insertable<Investment> {
           other.walletFk == this.walletFk &&
           other.openingAmount == this.openingAmount &&
           other.currentValue == this.currentValue &&
+          other.priceCode == this.priceCode &&
+          other.openingUnits == this.openingUnits &&
           other.valueDate == this.valueDate &&
           other.note == this.note &&
           other.archived == this.archived &&
@@ -7390,6 +7496,8 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
   final Value<String> walletFk;
   final Value<double> openingAmount;
   final Value<double> currentValue;
+  final Value<String?> priceCode;
+  final Value<double> openingUnits;
   final Value<DateTime> valueDate;
   final Value<String> note;
   final Value<bool> archived;
@@ -7404,6 +7512,8 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
     this.walletFk = const Value.absent(),
     this.openingAmount = const Value.absent(),
     this.currentValue = const Value.absent(),
+    this.priceCode = const Value.absent(),
+    this.openingUnits = const Value.absent(),
     this.valueDate = const Value.absent(),
     this.note = const Value.absent(),
     this.archived = const Value.absent(),
@@ -7419,6 +7529,8 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
     this.walletFk = const Value.absent(),
     this.openingAmount = const Value.absent(),
     required double currentValue,
+    this.priceCode = const Value.absent(),
+    this.openingUnits = const Value.absent(),
     this.valueDate = const Value.absent(),
     required String note,
     this.archived = const Value.absent(),
@@ -7438,6 +7550,8 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
     Expression<String>? walletFk,
     Expression<double>? openingAmount,
     Expression<double>? currentValue,
+    Expression<String>? priceCode,
+    Expression<double>? openingUnits,
     Expression<DateTime>? valueDate,
     Expression<String>? note,
     Expression<bool>? archived,
@@ -7453,6 +7567,8 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
       if (walletFk != null) 'wallet_fk': walletFk,
       if (openingAmount != null) 'opening_amount': openingAmount,
       if (currentValue != null) 'current_value': currentValue,
+      if (priceCode != null) 'price_code': priceCode,
+      if (openingUnits != null) 'opening_units': openingUnits,
       if (valueDate != null) 'value_date': valueDate,
       if (note != null) 'note': note,
       if (archived != null) 'archived': archived,
@@ -7470,6 +7586,8 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
       Value<String>? walletFk,
       Value<double>? openingAmount,
       Value<double>? currentValue,
+      Value<String?>? priceCode,
+      Value<double>? openingUnits,
       Value<DateTime>? valueDate,
       Value<String>? note,
       Value<bool>? archived,
@@ -7484,6 +7602,8 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
       walletFk: walletFk ?? this.walletFk,
       openingAmount: openingAmount ?? this.openingAmount,
       currentValue: currentValue ?? this.currentValue,
+      priceCode: priceCode ?? this.priceCode,
+      openingUnits: openingUnits ?? this.openingUnits,
       valueDate: valueDate ?? this.valueDate,
       note: note ?? this.note,
       archived: archived ?? this.archived,
@@ -7515,6 +7635,12 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
     }
     if (currentValue.present) {
       map['current_value'] = Variable<double>(currentValue.value);
+    }
+    if (priceCode.present) {
+      map['price_code'] = Variable<String>(priceCode.value);
+    }
+    if (openingUnits.present) {
+      map['opening_units'] = Variable<double>(openingUnits.value);
     }
     if (valueDate.present) {
       map['value_date'] = Variable<DateTime>(valueDate.value);
@@ -7549,12 +7675,285 @@ class InvestmentsCompanion extends UpdateCompanion<Investment> {
           ..write('walletFk: $walletFk, ')
           ..write('openingAmount: $openingAmount, ')
           ..write('currentValue: $currentValue, ')
+          ..write('priceCode: $priceCode, ')
+          ..write('openingUnits: $openingUnits, ')
           ..write('valueDate: $valueDate, ')
           ..write('note: $note, ')
           ..write('archived: $archived, ')
           ..write('order: $order, ')
           ..write('dateCreated: $dateCreated, ')
           ..write('dateTimeModified: $dateTimeModified, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SecurityPricesTable extends SecurityPrices
+    with TableInfo<$SecurityPricesTable, SecurityPrice> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SecurityPricesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _priceCodeMeta =
+      const VerificationMeta('priceCode');
+  @override
+  late final GeneratedColumn<String> priceCode = GeneratedColumn<String>(
+      'price_code', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _priceMeta = const VerificationMeta('price');
+  @override
+  late final GeneratedColumn<double> price = GeneratedColumn<double>(
+      'price', aliasedName, false,
+      type: DriftSqlType.double, requiredDuringInsert: true);
+  static const VerificationMeta _priceDateMeta =
+      const VerificationMeta('priceDate');
+  @override
+  late final GeneratedColumn<DateTime> priceDate = GeneratedColumn<DateTime>(
+      'price_date', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [priceCode, name, price, priceDate];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'security_prices';
+  @override
+  VerificationContext validateIntegrity(Insertable<SecurityPrice> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('price_code')) {
+      context.handle(_priceCodeMeta,
+          priceCode.isAcceptableOrUnknown(data['price_code']!, _priceCodeMeta));
+    } else if (isInserting) {
+      context.missing(_priceCodeMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('price')) {
+      context.handle(
+          _priceMeta, price.isAcceptableOrUnknown(data['price']!, _priceMeta));
+    } else if (isInserting) {
+      context.missing(_priceMeta);
+    }
+    if (data.containsKey('price_date')) {
+      context.handle(_priceDateMeta,
+          priceDate.isAcceptableOrUnknown(data['price_date']!, _priceDateMeta));
+    } else if (isInserting) {
+      context.missing(_priceDateMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {priceCode};
+  @override
+  SecurityPrice map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SecurityPrice(
+      priceCode: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}price_code'])!,
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      price: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}price'])!,
+      priceDate: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}price_date'])!,
+    );
+  }
+
+  @override
+  $SecurityPricesTable createAlias(String alias) {
+    return $SecurityPricesTable(attachedDatabase, alias);
+  }
+}
+
+class SecurityPrice extends DataClass implements Insertable<SecurityPrice> {
+  final String priceCode;
+  final String name;
+  final double price;
+  final DateTime priceDate;
+  const SecurityPrice(
+      {required this.priceCode,
+      required this.name,
+      required this.price,
+      required this.priceDate});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['price_code'] = Variable<String>(priceCode);
+    map['name'] = Variable<String>(name);
+    map['price'] = Variable<double>(price);
+    map['price_date'] = Variable<DateTime>(priceDate);
+    return map;
+  }
+
+  SecurityPricesCompanion toCompanion(bool nullToAbsent) {
+    return SecurityPricesCompanion(
+      priceCode: Value(priceCode),
+      name: Value(name),
+      price: Value(price),
+      priceDate: Value(priceDate),
+    );
+  }
+
+  factory SecurityPrice.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SecurityPrice(
+      priceCode: serializer.fromJson<String>(json['priceCode']),
+      name: serializer.fromJson<String>(json['name']),
+      price: serializer.fromJson<double>(json['price']),
+      priceDate: serializer.fromJson<DateTime>(json['priceDate']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'priceCode': serializer.toJson<String>(priceCode),
+      'name': serializer.toJson<String>(name),
+      'price': serializer.toJson<double>(price),
+      'priceDate': serializer.toJson<DateTime>(priceDate),
+    };
+  }
+
+  SecurityPrice copyWith(
+          {String? priceCode,
+          String? name,
+          double? price,
+          DateTime? priceDate}) =>
+      SecurityPrice(
+        priceCode: priceCode ?? this.priceCode,
+        name: name ?? this.name,
+        price: price ?? this.price,
+        priceDate: priceDate ?? this.priceDate,
+      );
+  SecurityPrice copyWithCompanion(SecurityPricesCompanion data) {
+    return SecurityPrice(
+      priceCode: data.priceCode.present ? data.priceCode.value : this.priceCode,
+      name: data.name.present ? data.name.value : this.name,
+      price: data.price.present ? data.price.value : this.price,
+      priceDate: data.priceDate.present ? data.priceDate.value : this.priceDate,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SecurityPrice(')
+          ..write('priceCode: $priceCode, ')
+          ..write('name: $name, ')
+          ..write('price: $price, ')
+          ..write('priceDate: $priceDate')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(priceCode, name, price, priceDate);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SecurityPrice &&
+          other.priceCode == this.priceCode &&
+          other.name == this.name &&
+          other.price == this.price &&
+          other.priceDate == this.priceDate);
+}
+
+class SecurityPricesCompanion extends UpdateCompanion<SecurityPrice> {
+  final Value<String> priceCode;
+  final Value<String> name;
+  final Value<double> price;
+  final Value<DateTime> priceDate;
+  final Value<int> rowid;
+  const SecurityPricesCompanion({
+    this.priceCode = const Value.absent(),
+    this.name = const Value.absent(),
+    this.price = const Value.absent(),
+    this.priceDate = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SecurityPricesCompanion.insert({
+    required String priceCode,
+    required String name,
+    required double price,
+    required DateTime priceDate,
+    this.rowid = const Value.absent(),
+  })  : priceCode = Value(priceCode),
+        name = Value(name),
+        price = Value(price),
+        priceDate = Value(priceDate);
+  static Insertable<SecurityPrice> custom({
+    Expression<String>? priceCode,
+    Expression<String>? name,
+    Expression<double>? price,
+    Expression<DateTime>? priceDate,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (priceCode != null) 'price_code': priceCode,
+      if (name != null) 'name': name,
+      if (price != null) 'price': price,
+      if (priceDate != null) 'price_date': priceDate,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SecurityPricesCompanion copyWith(
+      {Value<String>? priceCode,
+      Value<String>? name,
+      Value<double>? price,
+      Value<DateTime>? priceDate,
+      Value<int>? rowid}) {
+    return SecurityPricesCompanion(
+      priceCode: priceCode ?? this.priceCode,
+      name: name ?? this.name,
+      price: price ?? this.price,
+      priceDate: priceDate ?? this.priceDate,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (priceCode.present) {
+      map['price_code'] = Variable<String>(priceCode.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (price.present) {
+      map['price'] = Variable<double>(price.value);
+    }
+    if (priceDate.present) {
+      map['price_date'] = Variable<DateTime>(priceDate.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SecurityPricesCompanion(')
+          ..write('priceCode: $priceCode, ')
+          ..write('name: $name, ')
+          ..write('price: $price, ')
+          ..write('priceDate: $priceDate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7578,6 +7977,7 @@ abstract class _$FinanceDatabase extends GeneratedDatabase {
       $ScannerTemplatesTable(this);
   late final $DeleteLogsTable deleteLogs = $DeleteLogsTable(this);
   late final $InvestmentsTable investments = $InvestmentsTable(this);
+  late final $SecurityPricesTable securityPrices = $SecurityPricesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7593,7 +7993,8 @@ abstract class _$FinanceDatabase extends GeneratedDatabase {
         appSettings,
         scannerTemplates,
         deleteLogs,
-        investments
+        investments,
+        securityPrices
       ];
 }
 
@@ -9392,6 +9793,7 @@ typedef $$TransactionsTableCreateCompanionBuilder = TransactionsCompanion
   Value<String?> objectiveLoanFk,
   Value<List<String>?> budgetFksExclude,
   Value<String?> investmentFk,
+  Value<double?> investmentUnits,
   Value<int> rowid,
 });
 typedef $$TransactionsTableUpdateCompanionBuilder = TransactionsCompanion
@@ -9428,6 +9830,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder = TransactionsCompanion
   Value<String?> objectiveLoanFk,
   Value<List<String>?> budgetFksExclude,
   Value<String?> investmentFk,
+  Value<double?> investmentUnits,
   Value<int> rowid,
 });
 
@@ -9625,6 +10028,10 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get investmentFk => $composableBuilder(
       column: $table.investmentFk, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get investmentUnits => $composableBuilder(
+      column: $table.investmentUnits,
+      builder: (column) => ColumnFilters(column));
 
   $$TransactionsTableFilterComposer get pairedTransactionFk {
     final $$TransactionsTableFilterComposer composer = $composerBuilder(
@@ -9852,6 +10259,10 @@ class $$TransactionsTableOrderingComposer
       column: $table.investmentFk,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<double> get investmentUnits => $composableBuilder(
+      column: $table.investmentUnits,
+      builder: (column) => ColumnOrderings(column));
+
   $$TransactionsTableOrderingComposer get pairedTransactionFk {
     final $$TransactionsTableOrderingComposer composer = $composerBuilder(
         composer: this,
@@ -10070,6 +10481,9 @@ class $$TransactionsTableAnnotationComposer
   GeneratedColumn<String> get investmentFk => $composableBuilder(
       column: $table.investmentFk, builder: (column) => column);
 
+  GeneratedColumn<double> get investmentUnits => $composableBuilder(
+      column: $table.investmentUnits, builder: (column) => column);
+
   $$TransactionsTableAnnotationComposer get pairedTransactionFk {
     final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
         composer: this,
@@ -10253,6 +10667,7 @@ class $$TransactionsTableTableManager extends RootTableManager<
             Value<String?> objectiveLoanFk = const Value.absent(),
             Value<List<String>?> budgetFksExclude = const Value.absent(),
             Value<String?> investmentFk = const Value.absent(),
+            Value<double?> investmentUnits = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               TransactionsCompanion(
@@ -10288,6 +10703,7 @@ class $$TransactionsTableTableManager extends RootTableManager<
             objectiveLoanFk: objectiveLoanFk,
             budgetFksExclude: budgetFksExclude,
             investmentFk: investmentFk,
+            investmentUnits: investmentUnits,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -10323,6 +10739,7 @@ class $$TransactionsTableTableManager extends RootTableManager<
             Value<String?> objectiveLoanFk = const Value.absent(),
             Value<List<String>?> budgetFksExclude = const Value.absent(),
             Value<String?> investmentFk = const Value.absent(),
+            Value<double?> investmentUnits = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               TransactionsCompanion.insert(
@@ -10358,6 +10775,7 @@ class $$TransactionsTableTableManager extends RootTableManager<
             objectiveLoanFk: objectiveLoanFk,
             budgetFksExclude: budgetFksExclude,
             investmentFk: investmentFk,
+            investmentUnits: investmentUnits,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -12748,6 +13166,8 @@ typedef $$InvestmentsTableCreateCompanionBuilder = InvestmentsCompanion
   Value<String> walletFk,
   Value<double> openingAmount,
   required double currentValue,
+  Value<String?> priceCode,
+  Value<double> openingUnits,
   Value<DateTime> valueDate,
   required String note,
   Value<bool> archived,
@@ -12764,6 +13184,8 @@ typedef $$InvestmentsTableUpdateCompanionBuilder = InvestmentsCompanion
   Value<String> walletFk,
   Value<double> openingAmount,
   Value<double> currentValue,
+  Value<String?> priceCode,
+  Value<double> openingUnits,
   Value<DateTime> valueDate,
   Value<String> note,
   Value<bool> archived,
@@ -12817,6 +13239,12 @@ class $$InvestmentsTableFilterComposer
 
   ColumnFilters<double> get currentValue => $composableBuilder(
       column: $table.currentValue, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get priceCode => $composableBuilder(
+      column: $table.priceCode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get openingUnits => $composableBuilder(
+      column: $table.openingUnits, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get valueDate => $composableBuilder(
       column: $table.valueDate, builder: (column) => ColumnFilters(column));
@@ -12885,6 +13313,13 @@ class $$InvestmentsTableOrderingComposer
       column: $table.currentValue,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get priceCode => $composableBuilder(
+      column: $table.priceCode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get openingUnits => $composableBuilder(
+      column: $table.openingUnits,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<DateTime> get valueDate => $composableBuilder(
       column: $table.valueDate, builder: (column) => ColumnOrderings(column));
 
@@ -12948,6 +13383,12 @@ class $$InvestmentsTableAnnotationComposer
 
   GeneratedColumn<double> get currentValue => $composableBuilder(
       column: $table.currentValue, builder: (column) => column);
+
+  GeneratedColumn<String> get priceCode =>
+      $composableBuilder(column: $table.priceCode, builder: (column) => column);
+
+  GeneratedColumn<double> get openingUnits => $composableBuilder(
+      column: $table.openingUnits, builder: (column) => column);
 
   GeneratedColumn<DateTime> get valueDate =>
       $composableBuilder(column: $table.valueDate, builder: (column) => column);
@@ -13017,6 +13458,8 @@ class $$InvestmentsTableTableManager extends RootTableManager<
             Value<String> walletFk = const Value.absent(),
             Value<double> openingAmount = const Value.absent(),
             Value<double> currentValue = const Value.absent(),
+            Value<String?> priceCode = const Value.absent(),
+            Value<double> openingUnits = const Value.absent(),
             Value<DateTime> valueDate = const Value.absent(),
             Value<String> note = const Value.absent(),
             Value<bool> archived = const Value.absent(),
@@ -13032,6 +13475,8 @@ class $$InvestmentsTableTableManager extends RootTableManager<
             walletFk: walletFk,
             openingAmount: openingAmount,
             currentValue: currentValue,
+            priceCode: priceCode,
+            openingUnits: openingUnits,
             valueDate: valueDate,
             note: note,
             archived: archived,
@@ -13047,6 +13492,8 @@ class $$InvestmentsTableTableManager extends RootTableManager<
             Value<String> walletFk = const Value.absent(),
             Value<double> openingAmount = const Value.absent(),
             required double currentValue,
+            Value<String?> priceCode = const Value.absent(),
+            Value<double> openingUnits = const Value.absent(),
             Value<DateTime> valueDate = const Value.absent(),
             required String note,
             Value<bool> archived = const Value.absent(),
@@ -13062,6 +13509,8 @@ class $$InvestmentsTableTableManager extends RootTableManager<
             walletFk: walletFk,
             openingAmount: openingAmount,
             currentValue: currentValue,
+            priceCode: priceCode,
+            openingUnits: openingUnits,
             valueDate: valueDate,
             note: note,
             archived: archived,
@@ -13127,6 +13576,165 @@ typedef $$InvestmentsTableProcessedTableManager = ProcessedTableManager<
     (Investment, $$InvestmentsTableReferences),
     Investment,
     PrefetchHooks Function({bool walletFk})>;
+typedef $$SecurityPricesTableCreateCompanionBuilder = SecurityPricesCompanion
+    Function({
+  required String priceCode,
+  required String name,
+  required double price,
+  required DateTime priceDate,
+  Value<int> rowid,
+});
+typedef $$SecurityPricesTableUpdateCompanionBuilder = SecurityPricesCompanion
+    Function({
+  Value<String> priceCode,
+  Value<String> name,
+  Value<double> price,
+  Value<DateTime> priceDate,
+  Value<int> rowid,
+});
+
+class $$SecurityPricesTableFilterComposer
+    extends Composer<_$FinanceDatabase, $SecurityPricesTable> {
+  $$SecurityPricesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get priceCode => $composableBuilder(
+      column: $table.priceCode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get price => $composableBuilder(
+      column: $table.price, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get priceDate => $composableBuilder(
+      column: $table.priceDate, builder: (column) => ColumnFilters(column));
+}
+
+class $$SecurityPricesTableOrderingComposer
+    extends Composer<_$FinanceDatabase, $SecurityPricesTable> {
+  $$SecurityPricesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get priceCode => $composableBuilder(
+      column: $table.priceCode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get price => $composableBuilder(
+      column: $table.price, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get priceDate => $composableBuilder(
+      column: $table.priceDate, builder: (column) => ColumnOrderings(column));
+}
+
+class $$SecurityPricesTableAnnotationComposer
+    extends Composer<_$FinanceDatabase, $SecurityPricesTable> {
+  $$SecurityPricesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get priceCode =>
+      $composableBuilder(column: $table.priceCode, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<double> get price =>
+      $composableBuilder(column: $table.price, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get priceDate =>
+      $composableBuilder(column: $table.priceDate, builder: (column) => column);
+}
+
+class $$SecurityPricesTableTableManager extends RootTableManager<
+    _$FinanceDatabase,
+    $SecurityPricesTable,
+    SecurityPrice,
+    $$SecurityPricesTableFilterComposer,
+    $$SecurityPricesTableOrderingComposer,
+    $$SecurityPricesTableAnnotationComposer,
+    $$SecurityPricesTableCreateCompanionBuilder,
+    $$SecurityPricesTableUpdateCompanionBuilder,
+    (
+      SecurityPrice,
+      BaseReferences<_$FinanceDatabase, $SecurityPricesTable, SecurityPrice>
+    ),
+    SecurityPrice,
+    PrefetchHooks Function()> {
+  $$SecurityPricesTableTableManager(
+      _$FinanceDatabase db, $SecurityPricesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SecurityPricesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SecurityPricesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SecurityPricesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> priceCode = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<double> price = const Value.absent(),
+            Value<DateTime> priceDate = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SecurityPricesCompanion(
+            priceCode: priceCode,
+            name: name,
+            price: price,
+            priceDate: priceDate,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String priceCode,
+            required String name,
+            required double price,
+            required DateTime priceDate,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SecurityPricesCompanion.insert(
+            priceCode: priceCode,
+            name: name,
+            price: price,
+            priceDate: priceDate,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$SecurityPricesTableProcessedTableManager = ProcessedTableManager<
+    _$FinanceDatabase,
+    $SecurityPricesTable,
+    SecurityPrice,
+    $$SecurityPricesTableFilterComposer,
+    $$SecurityPricesTableOrderingComposer,
+    $$SecurityPricesTableAnnotationComposer,
+    $$SecurityPricesTableCreateCompanionBuilder,
+    $$SecurityPricesTableUpdateCompanionBuilder,
+    (
+      SecurityPrice,
+      BaseReferences<_$FinanceDatabase, $SecurityPricesTable, SecurityPrice>
+    ),
+    SecurityPrice,
+    PrefetchHooks Function()>;
 
 class $FinanceDatabaseManager {
   final _$FinanceDatabase _db;
@@ -13153,4 +13761,6 @@ class $FinanceDatabaseManager {
       $$DeleteLogsTableTableManager(_db, _db.deleteLogs);
   $$InvestmentsTableTableManager get investments =>
       $$InvestmentsTableTableManager(_db, _db.investments);
+  $$SecurityPricesTableTableManager get securityPrices =>
+      $$SecurityPricesTableTableManager(_db, _db.securityPrices);
 }
