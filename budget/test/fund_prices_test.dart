@@ -76,6 +76,21 @@ void main() {
       expect(prices.last.name, "UTI Bond Fund");
     });
 
+    test("search needs every word and puts names starting with it first", () {
+      FundPrice fund(String scheme) => FundPrice(
+          code: scheme,
+          scheme: scheme,
+          variant: "Direct Plan - Growth",
+          price: 1,
+          date: DateTime(2026));
+      final funds = [fund("Big Axis Fund"), fund("Axis Bond"), fund("UTI")];
+      List<String> search(String text) =>
+          searchFunds(funds, text).map((f) => f.scheme).toList();
+      expect(search("axis"), ["Axis Bond", "Big Axis Fund"]);
+      expect(search(" direct  AXIS bond "), ["Axis Bond"]);
+      expect(search("  "), isEmpty);
+    });
+
     test("is rejected when a column is missing", () {
       expect(() => parseFundPrices("Scheme Code;Scheme Name;Date\n1;a;b"),
           throwsFormatException);

@@ -17,13 +17,16 @@ const String lastFundPriceFetchKey = "lastFundPriceFetch";
 class FundPrice {
   const FundPrice({
     required this.code,
-    required this.name,
+    required this.scheme,
+    required this.variant,
     required this.price,
     required this.date,
   });
   final String code;
-  // Includes the plan and option, as each has its own code and price
-  final String name;
+  final String scheme;
+  // The plan and option, each has its own code and price. Can be empty
+  final String variant;
+  String get name => variant == "" ? scheme : scheme + " - " + variant;
   final double price;
   final DateTime date;
 }
@@ -73,7 +76,8 @@ List<FundPrice> parseFundPrices(String file) {
     if (nav == null || nav <= 0 || !nav.isFinite || navDate == null) continue;
     prices.add(FundPrice(
       code: fields[code].trim(),
-      name: [fields[name], fields[plan], fields[option]]
+      scheme: fields[name].trim(),
+      variant: [fields[plan], fields[option]]
           .map((part) => part.trim())
           .where((part) => part != "")
           .join(" - "),
@@ -82,6 +86,22 @@ List<FundPrice> parseFundPrices(String file) {
     ));
   }
   return prices;
+}
+
+// Every word has to appear, in any order. Names starting with the search first
+List<FundPrice> searchFunds(List<FundPrice> funds, String search) {
+  final String query = search.trim().toLowerCase();
+  final List<String> words =
+      query.split(RegExp(r"\s+")).where((word) => word != "").toList();
+  if (words.isEmpty) return [];
+  final List<FundPrice> first = [];
+  final List<FundPrice> rest = [];
+  for (FundPrice fund in funds) {
+    final String name = fund.name.toLowerCase();
+    if (!words.every((word) => name.contains(word))) continue;
+    (name.startsWith(query) ? first : rest).add(fund);
+  }
+  return [...first, ...rest];
 }
 
 List<FundPrice>? _cachedPrices;
