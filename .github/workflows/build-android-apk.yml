@@ -114,27 +114,52 @@ jobs:
             echo "storeFile=upload-keystore.jks"
           } > android/key.properties
 
-      - name: Build Android release APK
-        run: flutter build apk --release
+      # One APK per processor type, each is much smaller than a combined one
+      - name: Build Android release APKs
+        run: flutter build apk --release --split-per-abi
 
-      - name: Verify APK signature
+      - name: Verify APK signatures
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER="$(ls -1 "$SDK_DIR"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
-          if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --verbose build/app/outputs/flutter-apk/app-release.apk
-          else
+          if [ -z "$APKSIGNER" ]; then
             echo "apksigner not found; skipping signature verification."
+            exit 0
           fi
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            "$APKSIGNER" verify --verbose "build/app/outputs/flutter-apk/app-$ABI-release.apk"
+          done
 
-      - name: Prepare APK filename
-        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Cashew-release.apk
+      - name: Prepare APK filenames
+        run: |
+          mkdir -p build/release-apks
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$ABI-release.apk" "build/release-apks/Cashew-$ABI.apk"
+          done
+          ls -lh build/release-apks
 
-      - name: Upload APK artifact
+      - name: Upload arm64-v8a APK
         uses: actions/upload-artifact@v4
         with:
-          name: cashew-android-apk
-          path: budget/build/app/outputs/flutter-apk/Cashew-release.apk
+          name: cashew-arm64-v8a
+          path: budget/build/release-apks/Cashew-arm64-v8a.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload armeabi-v7a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cashew-armeabi-v7a
+          path: budget/build/release-apks/Cashew-armeabi-v7a.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload x86_64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cashew-x86_64
+          path: budget/build/release-apks/Cashew-x86_64.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Publish rolling APK release on main
@@ -146,6 +171,11 @@ jobs:
           body: |
             Automated Android APK build from `${{ github.sha }}` on `main`.
 
-            Download `Cashew-release.apk` below to install on your Android device.
-          files: budget/build/app/outputs/flutter-apk/Cashew-release.apk
+            Download the file for your device:
+
+            - `Cashew-arm64-v8a.apk`: almost every phone from the last several years. Choose this if unsure.
+            - `Cashew-armeabi-v7a.apk`: older 32-bit phones.
+            - `Cashew-x86_64.apk`: emulators and some Chromebooks.
+          files: budget/build/release-apks/*.apk
+          fail_on_unmatched_files: true
           make_latest: "true"
