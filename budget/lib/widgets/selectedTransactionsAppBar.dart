@@ -8,6 +8,7 @@ import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/listenableSelector.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/struct/upcomingTransactionsFunctions.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/dropdownSelect.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
@@ -367,25 +368,18 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                             ? Icons.check_circle_outline
                             : Icons.check_circle_rounded,
                         action: () async {
-                          for (int i = 0;
-                              i < selectedTransactionPks.length;
-                              i++) {
-                            await settleTransactions(
-                              selectedTransactionPks[i],
-                            );
+                          List<LoanRepayment> repayments = [];
+                          for (String transactionPk
+                              in selectedTransactionPks) {
+                            LoanRepayment? repayment =
+                                await settleTransactions(transactionPk);
+                            if (repayment != null) repayments.add(repayment);
                           }
-                          openSnackbar(
-                            SnackbarMessage(
-                              icon: appStateSettings["outlinedIcons"]
-                                  ? Icons.check_circle_outline
-                                  : Icons.check_circle_rounded,
+                          if (repayments.isNotEmpty)
+                            openLoansRepaidSnackbar(
+                              repayments,
                               title: "settled-and-collected".tr(),
-                              description:
-                                  selectedTransactionPks.length.toString() +
-                                      " " +
-                                      "transactions".tr().toLowerCase(),
-                            ),
-                          );
+                            );
                           globalSelectedID.value = {
                             ...globalSelectedID.value,
                             pageID: [],
@@ -931,16 +925,20 @@ class EditSelectedTransactionsContainer extends StatelessWidget {
   }
 }
 
-Future settleTransactions(String transactionPk) async {
+// Repaid today and to the same account
+Future<LoanRepayment?> settleTransactions(String transactionPk) async {
   Transaction transaction = await database.getTransactionFromPk(transactionPk);
-  if (transaction.type == TransactionSpecialType.credit ||
-      transaction.type == TransactionSpecialType.debt) {
-    Transaction transactionNew = transaction.copyWith(
-      //we don't want it to count towards the total - net is zero now
-      paid: false,
-    );
-    await database.createOrUpdateTransaction(transactionNew);
-  }
+  bool isLoan = transaction.type == TransactionSpecialType.credit ||
+      transaction.type == TransactionSpecialType.debt;
+  // Loans that are not paid were already settled
+  if (isLoan == false || transaction.paid == false) return null;
+  return await repayLoan(
+    transaction,
+    amount: transaction.amount,
+    walletPk: transaction.walletFk,
+    date: DateTime.now(),
+    isRepaidInFull: true,
+  );
 }
 
 Future duplicateTransaction(

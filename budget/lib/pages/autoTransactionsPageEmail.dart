@@ -39,6 +39,8 @@ List<String> recentCapturedNotifications = [];
 Future initNotificationScanning() async {
   if (getPlatform(ignoreEmulation: true) != PlatformOS.isAndroid) return;
   notificationListenerSubscription?.cancel();
+  await MessageTransactionService.setMailCaptureEnabled(
+      appStateSettings["notificationScanning"] == true);
   if (appStateSettings["notificationScanning"] != true) return;
 
   bool status = await NotificationListenerService.isPermissionGranted();
@@ -46,6 +48,7 @@ Future initNotificationScanning() async {
   if (status == true) {
     notificationListenerSubscription =
         NotificationListenerService.notificationsStream.listen(onNotification);
+    await MessageTransactionService.drainCapturedMail();
   }
 }
 
@@ -224,6 +227,7 @@ class _AutoTransactionsPageNotificationsState
               }
             } else {
               notificationListenerSubscription?.cancel();
+              await MessageTransactionService.setMailCaptureEnabled(false);
             }
           },
           title: "Notification Transactions",

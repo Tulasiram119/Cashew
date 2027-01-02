@@ -1175,10 +1175,9 @@ packages:
   notification_listener_service:
     dependency: "direct main"
     description:
-      name: notification_listener_service
-      sha256: e94d1fdc8dcbaeb0ccc879559a7db6224ea78fd0235a3ad16544bcf50a47302f
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/notification_listener_service-0.3.5-modified"
+      relative: true
+    source: path
     version: "0.3.5"
   objective_c:
     dependency: transitive

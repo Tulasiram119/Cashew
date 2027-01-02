@@ -1,6 +1,9 @@
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
+import 'package:budget/pages/editWalletsPage.dart';
+import 'package:budget/pages/objectivesListPage.dart';
+import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
@@ -11,12 +14,47 @@ import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/selectAmount.dart';
 import 'package:budget/widgets/selectedTransactionsAppBar.dart';
+import 'package:budget/widgets/tappable.dart';
+import 'package:budget/widgets/textWidgets.dart';
+import 'package:budget/widgets/util/showDatePicker.dart';
 import 'package:budget/widgets/transactionEntry/transactionLabel.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:provider/provider.dart';
+
+Future<bool> isGoalReached(AllWallets allWallets, Objective goal) async {
+  // The total is in the primary currency
+  final double total = await database.getTotalTowardsObjective(
+          allWallets, goal.objectivePk, goal.type) ??
+      0;
+  final double goalAmount = goal.amount *
+      amountRatioToPrimaryCurrencyGivenPk(allWallets, goal.walletFk);
+  // Spending is negative
+  return (goal.income ? total : -total) >= goalAmount;
+}
+
+Future<bool> isLoanRepaid(AllWallets allWallets, Objective loan) async {
+  // These only track who owes who, there is no total to repay
+  if (getIsDifferenceOnlyLoan(loan)) return false;
+  // Lent money is negative and borrowed money is positive
+  final double offset = loan.amount *
+      (loan.income ? -1 : 1) *
+      amountRatioToPrimaryCurrencyGivenPk(allWallets, loan.walletFk);
+  final double loanAmount =
+      (await database.watchTotalAmountObjectiveLoan(allWallets, loan).first ??
+              0) +
+          offset;
+  // Nothing was lent or borrowed yet
+  if (loanAmount == 0) return false;
+  final double remaining = (await database.getTotalTowardsObjective(
+              allWallets, loan.objectivePk, loan.type) ??
+          0) +
+      offset;
+  // Adding up decimals can leave a tiny remainder
+  return (loan.income ? -remaining : remaining) < 0.000001;
+}
 
 Future createNewSubscriptionTransaction(
     BuildContext context, Transaction transaction,
@@ -66,26 +104,33 @@ Future createNewSubscriptionTransaction(
       if (transaction.objectiveFk != null && transaction.endDate == null) {
         Objective objective =
             await database.getObjectiveInstance(transaction.objectiveFk!);
-        double? totalSpentOfObjective = await database.getTotalTowardsObjective(
-            Provider.of<AllWallets>(context, listen: false),
-            transaction.objectiveFk!,
-            objective.type);
-
-        bool willBeOverObjective = (totalSpentOfObjective ?? 0) >=
-            (objective.amount * (objective.income ? 1 : -1));
-
-        if (objective.income == false)
-          willBeOverObjective = !willBeOverObjective;
-
-        if ((totalSpentOfObjective ?? 0) ==
-            (objective.amount * (objective.income ? 1 : -1)))
-          willBeOverObjective = true;
-
-        if (willBeOverObjective) {
+        if (await isGoalReached(
+            Provider.of<AllWallets>(context, listen: false), objective)) {
           openSnackbar(
             SnackbarMessage(
               title: "goal-reached".tr(),
               description: "for".tr().capitalizeFirst + " " + objective.name,
+              icon: appStateSettings["outlinedIcons"]
+                  ? Icons.event_available_outlined
+                  : Icons.event_available_rounded,
+            ),
+          );
+          return;
+        }
+      }
+
+      //Loan repaid
+      if (transaction.objectiveLoanFk != null && transaction.endDate == null) {
+        Objective loan =
+            await database.getObjectiveInstance(transaction.objectiveLoanFk!);
+        // Only repayments stop, lending or borrowing more can continue
+        if (transaction.income == loan.income &&
+            await isLoanRepaid(
+                Provider.of<AllWallets>(context, listen: false), loan)) {
+          openSnackbar(
+            SnackbarMessage(
+              title: "loan-accomplished".tr(),
+              description: "for".tr().capitalizeFirst + " " + loan.name,
               icon: appStateSettings["outlinedIcons"]
                   ? Icons.event_available_outlined
                   : Icons.event_available_rounded,
@@ -354,12 +399,187 @@ Future markAsSkipped({
   await setUpcomingNotifications(navigatorKey.currentContext!);
 }
 
+// Records the repayment of a one-time loan, which becomes a long term loan
+Future<LoanRepayment> repayLoan(
+  Transaction transaction, {
+  required double amount,
+  required String walletPk,
+  required DateTime date,
+  required bool isRepaidInFull,
+}) async {
+  TransactionCategory category =
+      await database.getCategory(transaction.categoryFk).$2;
+  int numberOfObjectives = (await database.getTotalCountOfObjectives(
+          objectiveType: ObjectiveType.loan))[0] ??
+      0;
+  return await database.repayOneTimeLoan(
+    transaction,
+    // Invert the polarity, a loan that was lent is income for the objective
+    objective: Objective(
+      amount: 0,
+      income: !transaction.income,
+      objectivePk: "-1",
+      name: getTransactionLabelSync(transaction, category),
+      order: numberOfObjectives,
+      dateCreated: transaction.dateCreated,
+      pinned: false,
+      walletFk: transaction.walletFk,
+      iconName: category.iconName,
+      emojiIconName: category.emojiIconName,
+      colour: category.colour,
+      type: ObjectiveType.loan,
+      archived: isRepaidInFull,
+    ),
+    initialRecordName: "initial-record".tr(),
+    amount: amount,
+    walletFk: walletPk,
+    date: date,
+  );
+}
+
+void openLoansRepaidSnackbar(List<LoanRepayment> repayments,
+    {required String title}) {
+  bool undone = false;
+  openSnackbar(
+    SnackbarMessage(
+      icon: appStateSettings["outlinedIcons"]
+          ? Icons.check_circle_outlined
+          : Icons.check_circle_rounded,
+      title: title,
+      description: (repayments.length > 1
+              ? repayments.length.toString() +
+                  " " +
+                  "transactions".tr().toLowerCase() +
+                  " - "
+              : "") +
+          "msg-tap-to-undo".tr(),
+      timeout: Duration(milliseconds: 5000),
+      onTap: () async {
+        if (undone) return;
+        undone = true;
+        for (LoanRepayment repayment in repayments.reversed) {
+          await database.undoLoanRepayment(repayment);
+        }
+      },
+    ),
+  );
+}
+
+// The date and account of a repayment
+class LoanRepaymentDetails extends StatefulWidget {
+  const LoanRepaymentDetails({
+    required this.date,
+    required this.walletPk,
+    required this.setDate,
+    required this.setWalletPk,
+    super.key,
+  });
+  final DateTime date;
+  final String walletPk;
+  final Function(DateTime) setDate;
+  final Function(String) setWalletPk;
+
+  @override
+  State<LoanRepaymentDetails> createState() => _LoanRepaymentDetailsState();
+}
+
+class _LoanRepaymentDetailsState extends State<LoanRepaymentDetails> {
+  late DateTime date = widget.date;
+  late String walletPk = widget.walletPk;
+
+  Widget detail({
+    required IconData icon,
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: 8),
+      child: Tappable(
+        color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+        borderRadius: 12,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: 15, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icon, color: Theme.of(context).colorScheme.primary),
+              SizedBox(width: 12),
+              TextFont(text: label, fontSize: 16),
+              SizedBox(width: 12),
+              Expanded(
+                child: TextFont(
+                  text: value,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  textAlign: TextAlign.end,
+                  maxLines: 2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    AllWallets allWallets = Provider.of<AllWallets>(context);
+    return Column(
+      children: [
+        detail(
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.calendar_month_outlined
+              : Icons.calendar_month_rounded,
+          label: "date".tr(),
+          value: getWordedDateShort(date,
+              includeYear: date.year != DateTime.now().year),
+          onTap: () async {
+            DateTime? picked = await showCustomDatePicker(context, date);
+            if (picked == null || mounted == false) return;
+            setState(() {
+              date = date.copyWith(
+                  year: picked.year, month: picked.month, day: picked.day);
+            });
+            widget.setDate(date);
+          },
+        ),
+        if (allWallets.list.length > 1)
+          detail(
+            icon: appStateSettings["outlinedIcons"]
+                ? Icons.account_balance_wallet_outlined
+                : Icons.account_balance_wallet_rounded,
+            label: "account".tr(),
+            value: allWallets.indexedByPk[walletPk]?.name ?? "",
+            onTap: () async {
+              TransactionWallet? picked = await selectWalletPopup(
+                context,
+                selectedWallet: allWallets.indexedByPk[walletPk],
+                allowEditWallet: false,
+              );
+              if (picked == null || mounted == false) return;
+              setState(() {
+                walletPk = picked.walletPk;
+              });
+              widget.setWalletPk(walletPk);
+            },
+          ),
+      ],
+    );
+  }
+}
+
 Future openPayDebtCreditPopup(
   BuildContext context,
   Transaction transaction, {
   Function? runBefore,
 }) async {
   String transactionName = await getTransactionLabel(transaction);
+  AllWallets allWallets = Provider.of<AllWallets>(context, listen: false);
+  DateTime repaymentDate = DateTime.now();
+  String repaymentWalletPk = transaction.walletFk;
   return await openPopup(
     context,
     icon: appStateSettings["outlinedIcons"]
@@ -386,24 +606,33 @@ Future openPayDebtCreditPopup(
         : transaction.type == TransactionSpecialType.debt
             ? "settle-all".tr()
             : "",
+    descriptionWidget: LoanRepaymentDetails(
+      date: repaymentDate,
+      walletPk: repaymentWalletPk,
+      setDate: (date) => repaymentDate = date,
+      setWalletPk: (walletPk) => repaymentWalletPk = walletPk,
+    ),
     onSubmit: () async {
+      // The repayment can go to an account with another currency
+      double amount = transaction.amount.abs() *
+          amountRatioToPrimaryCurrencyGivenPk(
+              allWallets, transaction.walletFk) /
+          amountRatioToPrimaryCurrencyGivenPk(allWallets, repaymentWalletPk);
       if (runBefore != null) await runBefore();
-      Transaction transactionNew = transaction.copyWith(
-        //we don't want it to count towards the total - net is zero now
-        paid: false,
-      );
       popRoute(context, true);
-      await database.createOrUpdateTransaction(transactionNew);
-
-      // Make a separate transaction for one time loan collections... something like below?
-      // Transaction transactionNew = transaction.copyWith(
-      //   //we don't want it to count towards the total - net is zero now
-      //   dateCreated: DateTime.now(),
-      //   income: !transaction.income,
-      //   pairedTransactionFk: Value(transaction.transactionPk),
-      // );
-      // popRoute(context, true);
-      // await database.createOrUpdateTransaction(transactionNew, insert: true);
+      LoanRepayment repayment = await repayLoan(
+        transaction,
+        amount: amount,
+        walletPk: repaymentWalletPk,
+        date: repaymentDate,
+        isRepaidInFull: true,
+      );
+      openLoansRepaidSnackbar(
+        [repayment],
+        title: transaction.type == TransactionSpecialType.credit
+            ? "collected".tr()
+            : "settled".tr(),
+      );
     },
     onExtraLabel2: transaction.type == TransactionSpecialType.credit
         ? "partially-collect".tr()
@@ -451,58 +680,14 @@ Future openPayDebtCreditPopup(
       );
       if (selectedAmount == 0 || result != true) return;
 
+      if (runBefore != null) await runBefore();
       popRoute(context, true);
-
-      TransactionCategory category =
-          await database.getCategory(transaction.categoryFk).$2;
-      String transactionLabel = getTransactionLabelSync(transaction, category);
-      int numberOfObjectives = (await database.getTotalCountOfObjectives(
-              objectiveType: ObjectiveType.loan))[0] ??
-          0;
-      // Invert the amount, because the objective is of opposite polarity of the current transaction
-      // Borrowed is considered positive
-      // Lent is considered negative
-      int? rowId = await database.createOrUpdateObjective(
-        Objective(
-          amount: 0,
-          income: !transaction.income,
-          objectivePk: "-1",
-          name: transactionLabel,
-          order: numberOfObjectives,
-          dateCreated: transaction.dateCreated,
-          pinned: false,
-          walletFk: transaction.walletFk,
-          iconName: category.iconName,
-          emojiIconName: category.emojiIconName,
-          colour: category.colour,
-          type: ObjectiveType.loan,
-          archived: false,
-        ),
-        insert: true,
-      );
-      final Objective objectiveJustAdded =
-          await database.getObjectiveFromRowId(rowId);
-      // Set up the initial amount
-      await database.createOrUpdateTransaction(
-        transaction.copyWith(
-          type: Value(null),
-          objectiveLoanFk: Value(objectiveJustAdded.objectivePk),
-          amount: transaction.amount,
-          name: "initial-record".tr(),
-        ),
-      );
-      // Add the first payment/record
-      // Inverse polarity!
-      await database.createOrUpdateTransaction(
-        transaction.copyWith(
-          type: Value(null),
-          objectiveLoanFk: Value(objectiveJustAdded.objectivePk),
-          income: !transaction.income,
-          amount: selectedAmount * (!transaction.income ? 1 : -1),
-          dateCreated: DateTime.now(),
-          walletFk: selectedWalletFk,
-        ),
-        insert: true,
+      await repayLoan(
+        transaction,
+        amount: selectedAmount,
+        walletPk: selectedWalletFk,
+        date: DateTime.now(),
+        isRepaidInFull: false,
       );
     },
   );

@@ -132,6 +132,11 @@
     "no-investment-transactions": "No transactions yet. Money you invest or withdraw appears here.",
     "loading-funds": "Getting the fund list",
     "tap-to-retry": "Tap to try again",
-    "archive-investment-description": "Hides it from the total and net worth"
+    "archive-investment-description": "Hides it from the total and net worth",
+    "msg-source-mail": "Mail",
+    "msg-mail-senders": "Bank Mail Senders",
+    "msg-mail-senders-description": "Gmail notifications from banks are read automatically. Add any sender that is missed.",
+    "msg-mail-senders-hint": "Separate names with a comma, as they appear in the Gmail notification.",
+    "msg-mail-senders-example": "Name of the sender"
   }
 }

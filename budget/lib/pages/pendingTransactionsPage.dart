@@ -919,6 +919,26 @@ class _CaptureSettingsState extends State<_CaptureSettings> {
     return true;
   }
 
+  void _editMailSenders() {
+    openBottomSheet(
+      context,
+      popupWithKeyboard: true,
+      PopupFramework(
+        title: 'msg-mail-senders'.tr(),
+        subtitle: 'msg-mail-senders-hint'.tr(),
+        child: SelectText(
+          buttonLabel: 'save'.tr(),
+          setSelectedText: (_) {},
+          selectedText: appStateSettings['mailBankSenders']?.toString() ?? '',
+          placeholder: 'msg-mail-senders-example'.tr(),
+          nextWithInput: (text) => updateSettings(
+              'mailBankSenders', text.trim(),
+              updateGlobalState: false),
+        ),
+      ),
+    );
+  }
+
   Future<bool> _toggleNotificationScanning(bool value) async {
     if (value && !await requestReadNotificationPermission()) return false;
     await updateSettings('notificationScanning', value,
@@ -927,6 +947,7 @@ class _CaptureSettingsState extends State<_CaptureSettings> {
       await initNotificationScanning();
     } else {
       notificationListenerSubscription?.cancel();
+      await MessageTransactionService.setMailCaptureEnabled(false);
     }
     return true;
   }
@@ -957,6 +978,14 @@ class _CaptureSettingsState extends State<_CaptureSettings> {
                 ? Icons.notifications_active_outlined
                 : Icons.notifications_active_rounded,
             onSwitched: _toggleNotificationScanning,
+          ),
+          SettingsContainer(
+            title: 'msg-mail-senders'.tr(),
+            description: 'msg-mail-senders-description'.tr(),
+            icon: appStateSettings['outlinedIcons']
+                ? Icons.mail_outlined
+                : Icons.mail_rounded,
+            onTap: _editMailSenders,
           ),
           SettingsContainer(
             title: 'msg-scan-inbox'.tr(),
@@ -1223,7 +1252,9 @@ class _PendingTransactionCardState extends State<_PendingTransactionCard> {
         ? 'SMS'
         : widget.item.source == 'notification'
             ? 'msg-source-notification'.tr()
-            : 'msg-source-manual'.tr();
+            : widget.item.source == 'mail'
+                ? 'msg-source-mail'.tr()
+                : 'msg-source-manual'.tr();
     final String dateLabel =
         '${getWordedDateShort(widget.item.date)} • ${DateFormat.jm().format(widget.item.date)}';
 
@@ -1532,7 +1563,9 @@ class _HistoryTransactionCardState extends State<_HistoryTransactionCard> {
         ? 'SMS'
         : widget.item.source == 'notification'
             ? 'msg-source-notification'.tr()
-            : 'msg-source-manual'.tr();
+            : widget.item.source == 'mail'
+                ? 'msg-source-mail'.tr()
+                : 'msg-source-manual'.tr();
     final String dateLabel =
         '${getWordedDateShort(widget.item.date)} • ${DateFormat.jm().format(widget.item.date)}';
 

@@ -593,6 +593,18 @@ class Objectives extends Table {
   Set<Column> get primaryKey => {objectivePk};
 }
 
+// What is needed to undo the repayment of a one-time loan
+class LoanRepayment {
+  final Transaction loan;
+  final String objectivePk;
+  final String repaymentPk;
+  LoanRepayment({
+    required this.loan,
+    required this.objectivePk,
+    required this.repaymentPk,
+  });
+}
+
 class TransactionWithCategory {
   final TransactionCategory category;
   final Transaction transaction;
@@ -5212,6 +5224,72 @@ class FinanceDatabase extends _$FinanceDatabase {
         .go();
   }
 
+  // Turns a one-time loan into a long term loan and records a repayment of it
+  // Loans always count towards the balance, the repayment is what cancels it out
+  // Archive the loan when it is repaid in full
+  Future<LoanRepayment> repayOneTimeLoan(
+    Transaction loan, {
+    required Objective objective,
+    required String initialRecordName,
+    required double amount,
+    required String walletFk,
+    required DateTime date,
+  }) {
+    return transaction(() async {
+      final int objectiveRowId =
+          await createOrUpdateObjective(objective, insert: true);
+      final String objectivePk =
+          (await getObjectiveFromRowId(objectiveRowId)).objectivePk;
+      await createOrUpdateTransaction(
+        loan.copyWith(
+          type: Value(null),
+          objectiveLoanFk: Value(objectivePk),
+          name: initialRecordName,
+          // The sign is no longer set from the type once it is cleared
+          amount: loan.amount.abs() * (loan.income ? 1 : -1),
+        ),
+        originalTransaction: loan,
+      );
+      // The repayment moves money in the opposite direction of the loan
+      final int? repaymentRowId = await createOrUpdateTransaction(
+        loan.copyWith(
+          type: Value(null),
+          objectiveLoanFk: Value(objectivePk),
+          income: !loan.income,
+          amount: amount.abs() * (loan.income ? -1 : 1),
+          dateCreated: date,
+          walletFk: walletFk,
+          pairedTransactionFk: Value(null),
+          methodAdded: Value(null),
+          sharedKey: Value(null),
+          sharedOldKey: Value(null),
+          sharedStatus: Value(null),
+          sharedDateUpdated: Value(null),
+          sharedReferenceBudgetPk: Value(null),
+        ),
+        insert: true,
+      );
+      if (repaymentRowId == null) throw ("invalid-repayment-amount");
+      return LoanRepayment(
+        loan: loan,
+        objectivePk: objectivePk,
+        repaymentPk:
+            (await getTransactionFromRowId(repaymentRowId)).transactionPk,
+      );
+    });
+  }
+
+  // Puts the one-time loan back to how it was before it was repaid
+  Future<void> undoLoanRepayment(LoanRepayment repayment) {
+    return transaction(() async {
+      await deleteTransaction(repayment.repaymentPk);
+      await createOrUpdateTransaction(repayment.loan,
+          originalTransaction: repayment.loan);
+      await deleteObjective(
+          null, await getObjectiveInstance(repayment.objectivePk));
+    });
+  }
+
   //delete transaction given key
   Future deleteTransaction(String transactionPk,
       {bool updateSharedEntry = true}) async {
@@ -6046,7 +6124,7 @@ class FinanceDatabase extends _$FinanceDatabase {
         ..where(
           (objectiveType == ObjectiveType.loan
                   ? transactions.objectiveLoanFk.equals(objectivePk)
-                  : transactions.objectiveLoanFk.equals(objectivePk)) &
+                  : transactions.objectiveFk.equals(objectivePk)) &
               transactions.walletFk.equals(wallet.walletPk),
         );
 

@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:notification_listener_service/notification_event.dart';
+import 'package:notification_listener_service/notification_listener_service.dart';
 
 class PendingMessageTransaction {
   final String id;
@@ -32,7 +33,7 @@ class PendingMessageTransaction {
   final DateTime date;
   final String rawMessage;
   final String? sender;
-  final String source; // "sms", "notification", "manual"
+  final String source; // "sms", "notification", "mail", "manual"
   final double confidence;
   final bool matchedByTemplate;
   final String? transactionPk;
@@ -458,6 +459,9 @@ class MessageTransactionService {
 
     final String title = event.title?.trim() ?? '';
     final String content = event.content?.trim() ?? '';
+    final String captureId = event.captureId ?? '';
+    if (captureId.isNotEmpty) return _processMail(event, captureId);
+
     final String combined = [title, content].where((s) => s.isNotEmpty).join('\n');
     if (combined.length < 10) return null;
 
@@ -478,6 +482,87 @@ class MessageTransactionService {
       timestamp: DateTime.now(),
       source: 'notification',
     );
+  }
+
+  static Future<PendingMessageTransaction?> _processMail(
+    ServiceNotificationEvent event,
+    String captureId,
+  ) async {
+    // Every mail is also posted on its own
+    if (event.isGroupSummary == true) return null;
+    final String sender = event.title?.trim() ?? '';
+    final String text = (event.fullContent ?? event.content ?? '').trim();
+    PendingMessageTransaction? added;
+    if (TransactionMessageParser.isBankSender(
+      sender,
+      extraSenders: appStateSettings['mailBankSenders']?.toString() ?? '',
+    )) {
+      event.content = text;
+      final String formattedForTemplates = getNotificationMessage(event);
+      recentCapturedNotifications.insert(0, formattedForTemplates);
+      if (recentCapturedNotifications.length > 50) {
+        recentCapturedNotifications.removeLast();
+      }
+      added = await processIncomingMessage(
+        body: TransactionMessageParser.removeMailFooter(text),
+        templateMessage: formattedForTemplates,
+        sender: sender,
+        timestamp: (event.timestamp ?? 0) > 0
+            ? DateTime.fromMillisecondsSinceEpoch(event.timestamp!)
+            : DateTime.now(),
+        source: 'mail',
+        sourceId: captureId,
+      );
+    }
+    if (isAndroidNative) {
+      await NotificationListenerService.clearCapturedMail([captureId]);
+    }
+    return added;
+  }
+
+  static Future<void> setMailCaptureEnabled(bool enabled) async {
+    if (!isAndroidNative) return;
+    try {
+      await NotificationListenerService.setMailCaptureEnabled(enabled);
+    } catch (_) {}
+  }
+
+  /// Processes bank mail that arrived while Cashew was closed.
+  static Future<void> drainCapturedMail() async {
+    if (!isAndroidNative) return;
+    try {
+      for (final ServiceNotificationEvent event
+          in await NotificationListenerService.getCapturedMail()) {
+        await processNotificationEvent(event);
+      }
+    } catch (e) {
+      print('Error reading captured mail: $e');
+    }
+  }
+
+  /// Banks can send both a mail and another message about the same payment,
+  /// which do not always have the same reference.
+  static bool isSamePaymentFromMail(
+    PendingMessageTransaction a,
+    PendingMessageTransaction b,
+  ) {
+    if (a.source == b.source) return false;
+    if (a.source != 'mail' && b.source != 'mail') return false;
+    if (a.isIncome != b.isIncome || a.amount != b.amount) return false;
+    if (a.date.difference(b.date).abs() > const Duration(minutes: 10)) {
+      return false;
+    }
+    final String? accountA = a.accountLast4;
+    final String? accountB = b.accountLast4;
+    if (accountA != null &&
+        accountB != null &&
+        !accountA.endsWith(accountB) &&
+        !accountB.endsWith(accountA)) return false;
+    // Two bank reference numbers that differ are two payments
+    final RegExp bankReference = RegExp(r'^\d{12}$');
+    return !(bankReference.hasMatch(a.referenceId ?? '') &&
+        bankReference.hasMatch(b.referenceId ?? '') &&
+        a.referenceId != b.referenceId);
   }
 
   /// Parses [body] using user-defined [ScannerTemplate]s first, falling back to
@@ -602,6 +687,12 @@ class MessageTransactionService {
       final bool alreadyQueued = pendingTransactionsNotifier.value
           .any((e) => e.dedupKey == candidate!.dedupKey);
       if (alreadyQueued) return null;
+      final bool isSamePayment = [
+        ...pendingTransactionsNotifier.value,
+        ...addedTransactionsNotifier.value,
+        ...dismissedTransactionsNotifier.value,
+      ].any((e) => isSamePaymentFromMail(e, candidate!));
+      if (isSamePayment) return null;
     }
 
     // 4. Add to queue & persist
@@ -935,7 +1026,9 @@ class MessageTransactionService {
         ? 'SMS'
         : item.source == 'notification'
             ? 'Notification'
-            : 'Message';
+            : item.source == 'mail'
+                ? 'Mail'
+                : 'Message';
     parts.add('Auto-captured from $sourceLabel');
     return parts.join(' • ');
   }

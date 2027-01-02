@@ -128,6 +128,8 @@ Future<Map<String, dynamic>> getDefaultPreferences() async {
     "AutoTransactions-canReadEmails": false,
     "notificationScanningDebug": false,
     "notificationScanning": false,
+    // Comma separated names, mail from other senders is ignored
+    "mailBankSenders": "",
     "smsScanning": false,
     "lastSmsScanTimestamp": 0,
     "accountColorfulAmountsWithArrows": false,

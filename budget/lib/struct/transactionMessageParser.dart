@@ -12,7 +12,7 @@ class ParsedTransactionMessage {
   final DateTime date;
   final String rawMessage;
   final String? sender;
-  final String source; // "sms", "notification", "manual"
+  final String source; // "sms", "notification", "mail", "manual"
   final double confidence;
 
   const ParsedTransactionMessage({
@@ -96,9 +96,9 @@ class TransactionMessageParser {
     caseSensitive: false,
   );
 
-  // Currency-prefixed amount: Rs. 1,250.50 | INR 500 | ₹1,25,000 | $42.50
+  // Currency-prefixed amount: Rs. 1,250.50 | INR 500 | ₹1,25,000 | $42.50 | ₹*80.00
   static final RegExp _currencyAmountRegex = RegExp(
-    r'(₹|rs\.?|inr|usd|\$|eur|€|gbp|£|aed|sgd|cad|aud)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)',
+    r'(₹|rs\.?|inr|usd|\$|eur|€|gbp|£|aed|sgd|cad|aud)[\s*]*([0-9][0-9,]*(?:\.[0-9]{1,2})?)',
     caseSensitive: false,
   );
 
@@ -122,7 +122,10 @@ class TransactionMessageParser {
 
   static final RegExp _referenceIdRegex = RegExp(
     r'(?:upi\s*(?:ref(?:\s*no\.?)?)?|ref(?:\s*no\.?|erence(?:\s*id|\s*no\.?)?)?|'
-    r'utr(?:\s*no\.?)?|rrn|txn\s*(?:id|no\.?)?|imps\s*ref)[:\s#\-]*([A-Za-z0-9]{8,22})\b',
+    r'utr(?:\s*no\.?)?|rrn|txn\s*(?:id|no\.?)?|imps\s*ref|'
+    r'transaction\s*(?:id|no\.?)|reference\s*number|transaction\s*number)'
+    // The digit keeps words such as "transaction" from being read as the id
+    r'(?:\s+is)?[:\s#\-]*(?=[A-Za-z]*[0-9])([A-Za-z0-9]{8,22})\b',
     caseSensitive: false,
   );
 
@@ -156,6 +159,36 @@ class TransactionMessageParser {
     r'upi|imps|neft|rtgs|vpa|rs|inr|usd|eur|gbp|self|beneficiary|merchant)$',
     caseSensitive: false,
   );
+
+  // Names of banks and payment apps that do not have "bank" in them
+  static final RegExp _bankNames = RegExp(
+    r'bank|\b(?:hdfc|icici|sbi|axis|kotak|idfc|indusind|pnb|rbl|hsbc|citi|'
+    r'amex|american\s+express|onecard|paytm|phonepe|bhim|slice|jupiter)\b',
+    caseSensitive: false,
+  );
+
+  /// Whether a mail is from a bank, other senders also write about payments.
+  /// [extraSenders] is a comma separated list of names set by the user.
+  static bool isBankSender(String sender, {String extraSenders = ''}) {
+    if (_bankNames.hasMatch(sender)) return true;
+    final String lowerSender = sender.toLowerCase();
+    return extraSenders
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .any((e) => e.isNotEmpty && lowerSender.contains(e));
+  }
+
+  // Where the text about the transaction ends in a mail. What follows can
+  // mention OTPs or other amounts that are not about this transaction.
+  static final RegExp _mailFooterRegex = RegExp(
+    r'\b(?:if\s+you\s+(?:have\s+any|did\s+not|have\s+not)|in\s+case\s+you\s+have\s+not|'
+    r'(?:warm|best|kind)?\s*regards\b|thank\s+you\s+for\s+banking|contact\s+us|'
+    r'(?:please\s+)?(?:do\s+not|don\x27t|never)\s+share)[\s\S]*$',
+    caseSensitive: false,
+  );
+
+  static String removeMailFooter(String text) =>
+      text.replaceFirst(_mailFooterRegex, '').trim();
 
   /// Attempts to parse a transaction from [message]. Returns `null` when the
   /// message does not look like a completed financial debit/credit alert.
